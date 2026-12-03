@@ -287,7 +287,9 @@ if (typeof statusBadge !== "function") {
 <script src="dashboard.js"></script>
 <script src="activities.js"></script>
 <script src="assign.js"></script>
+<script src="assignments.js"></script>
 <script src="update.js"></script>
+<script src="updates.js"></script>
 <script src="clarifications.js"></script>
 <script src="history.js"></script>
 <script src="projects.js"></script>
@@ -300,5 +302,21 @@ if (typeof statusBadge !== "function") {
 <script src="security.js"></script>
 <script src="settings.js"></script>
 <script src="app.js"></script>
+<script>
+window.addEventListener("load", () => {
+  setTimeout(() => {
+    const dash = document.getElementById("dashboard");
+    if (dash && !dash.innerHTML.trim()) {
+      dash.innerHTML = `<div class="card"><h3>Diagnostic Status</h3>
+        <p><b>db connected:</b> ${!!window.db}</p>
+        <p><b>currentUser:</b> ${window.currentUser?.email || "Not loaded"}</p>
+        <p><b>renderDashboard:</b> ${typeof window.renderDashboard}</p>
+        <p><b>loadPage:</b> ${typeof window.loadPage}</p>
+        <p><b>renderSettings:</b> ${typeof window.renderSettings}</p>
+      </div>`;
+    }
+  }, 2500);
+});
+</script>
 </body>
 </html>
