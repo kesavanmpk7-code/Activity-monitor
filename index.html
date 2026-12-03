@@ -13,16 +13,16 @@
     <h1>Standard Planner</h1>
     <p>Secure activity and task management</p>
     <input id="loginCompany" placeholder="Company login name">
-      <input id="loginId" placeholder="User ID">
+    <input id="loginId" placeholder="User ID">
     <input id="loginPassword" type="password" placeholder="Password">
-    <button onclick="login()">Sign in</button>
+    <button class="primary" onclick="login()">Sign in</button>
     <div id="loginMsg" class="msg"></div>
   </div>
 </div>
 
 <div id="appView" class="app hidden">
 <header class="topbar">
-  <div><b>Standard Planner</b><span id="userBadge"></span></div>
+  <div><b>Standard Planner</b> <span id="userBadge"></span></div>
   <button class="ghost" onclick="logout()">Logout</button>
 </header>
 
