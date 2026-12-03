@@ -1,436 +1,194 @@
-create extension if not exists pgcrypto;
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #f1f5f9;
+  color: #1e293b;
+  line-height: 1.5;
+}
+.hidden { display: none !important; }
 
--- ============================================================
--- STANDARD PLANNER - MULTI-ORGANIZATION DATABASE
--- Fresh-install / reset script for the Standard Planner app.
--- WARNING: This drops only Standard Planner application tables.
--- Do NOT run on a database containing production planner data.
--- ============================================================
+/* Login Screen */
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+}
+.login-card {
+  background: #ffffff;
+  padding: 32px 24px;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+}
+.login-card h1 { font-size: 1.6rem; color: #0f172a; margin-bottom: 4px; }
+.login-card p { color: #64748b; font-size: 0.9rem; margin-bottom: 20px; }
+.login-card input {
+  width: 100%;
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+.login-card button {
+  width: 100%;
+  padding: 12px;
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.login-card button:hover { background: #1d4ed8; }
+.msg { color: #dc2626; font-size: 0.875rem; margin-top: 12px; }
 
--- Remove old Standard Planner objects so UUID/TEXT conflicts from v1/v2
--- installations cannot remain in the schema.
-drop table if exists public.meeting_actions cascade;
-drop table if exists public.milestones cascade;
-drop table if exists public.activity_history cascade;
-drop table if exists public.activity_clarifications cascade;
-drop table if exists public.activity_types cascade;
-drop table if exists public.activities cascade;
-drop table if exists public.projects cascade;
-drop table if exists public.profiles cascade;
-drop table if exists public.organizations cascade;
+/* Topbar & Layout */
+.topbar {
+  background: #0f172a;
+  color: #ffffff;
+  padding: 14px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#userBadge {
+  font-size: 0.82rem;
+  background: #1e293b;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-left: 8px;
+  color: #93c5fd;
+}
+.layout { display: flex; min-height: calc(100vh - 54px); }
+.sidebar {
+  width: 230px;
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.nav {
+  text-align: left;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  color: #334155;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nav:hover { background: #f1f5f9; }
+.nav.active { background: #eff6ff; color: #2563eb; font-weight: 600; }
 
-drop function if exists public.handle_new_user() cascade;
-drop function if exists public.set_activity_defaults() cascade;
-drop function if exists public.protect_activity_assignment_fields() cascade;
-drop function if exists public.my_org_id() cascade;
-drop function if exists public.my_role() cascade;
-drop function if exists public.is_master() cascade;
-drop function if exists public.is_org_admin() cascade;
-drop function if exists public.is_manager() cascade;
+.content { flex: 1; padding: 20px; overflow-x: hidden; }
+h2 { font-size: 1.4rem; margin-bottom: 16px; color: #0f172a; }
+h3 { font-size: 1.1rem; margin-bottom: 12px; color: #1e293b; }
 
-create table public.organizations(
- id uuid primary key default gen_random_uuid(),
- name text not null,
- login_name text not null unique,
- default_user_organization_name text not null,
- active boolean not null default true,
- created_by uuid references auth.users(id),
- created_at timestamptz not null default now(),
- updated_at timestamptz not null default now()
-);
+/* Cards, Grids & KPIs */
+.card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.kpi { font-size: 1.8rem; font-weight: 700; color: #0f172a; margin-top: 4px; }
+.kpi.danger { color: #dc2626; }
+.kpi.warning { color: #d97706; }
+.muted { color: #64748b; font-size: 0.85rem; }
+.small { color: #64748b; font-size: 0.8rem; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
 
-create table public.profiles(
- id uuid primary key references auth.users(id) on delete cascade,
- organization_id uuid references public.organizations(id) on delete set null,
- full_name text not null default '',
- email text,
- login_id text unique,
- role text not null default 'employee' check(role in('master','organization_admin','manager','employee')),
- department text,
- active boolean not null default true,
- created_at timestamptz not null default now(),
- updated_at timestamptz not null default now()
-);
+/* Forms & Buttons */
+.formgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field.full { grid-column: 1 / -1; }
+label { font-size: 0.85rem; font-weight: 600; color: #475569; }
+input, select, textarea {
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  width: 100%;
+}
+textarea { min-height: 80px; resize: vertical; }
 
-create table public.projects(
- id uuid primary key default gen_random_uuid(),
- organization_id uuid not null references public.organizations(id) on delete cascade,
- name text not null,
- description text,
- active boolean not null default true,
- created_by uuid references auth.users(id),
- created_at timestamptz not null default now(),
- unique(organization_id,name)
-);
+button {
+  padding: 8px 14px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+button.primary { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+button.primary:hover { background: #1d4ed8; }
+button.ghost { background: transparent; color: #ffffff; border-color: #475569; }
 
-create table public.activity_types(
- id uuid primary key default gen_random_uuid(),
- organization_id uuid not null references public.organizations(id) on delete cascade,
- name text not null,
- description text,
- active boolean not null default true,
- created_by uuid references auth.users(id),
- created_at timestamptz not null default now(),
- updated_at timestamptz not null default now(),
- unique(organization_id,name)
-);
+/* Tables & Clarifications */
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
+th { background: #f8fafc; font-weight: 600; color: #475569; }
 
-create table public.activities(
- id uuid primary key default gen_random_uuid(),
- organization_id uuid not null references public.organizations(id) on delete cascade,
- activity_id text not null,
- title text not null,
- description text,
- activity_type text not null default 'Own',
- project_id uuid references public.projects(id) on delete set null,
- department text,
- created_by uuid not null references auth.users(id),
- assigned_by uuid not null references auth.users(id),
- assigned_to uuid not null references auth.users(id),
- created_at timestamptz not null default now(),
- assignment_acknowledged_at timestamptz,
- planned_start timestamptz,
- target_completion timestamptz not null,
- priority text not null default 'Medium' check(priority in('Critical','High','Medium','Low')),
- planned_hours numeric(10,2) default 0,
- dependencies text,
- instructions text,
- status text not null default 'Not Started',
- progress integer not null default 0 check(progress between 0 and 100),
- action_taken text,
- remarks text,
- support_required text,
- actual_hours numeric(10,2) default 0,
- actual_start timestamptz,
- actual_completion timestamptz,
- evidence_url text,
- updated_at timestamptz not null default now(),
- unique(organization_id,activity_id)
-);
+.question, .answer {
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.question { background: #fef3c7; border-left: 4px solid #f59e0b; }
+.answer { background: #dcfce7; border-left: 4px solid #22c55e; }
 
-create table public.activity_clarifications(
- id uuid primary key default gen_random_uuid(),
- organization_id uuid not null references public.organizations(id) on delete cascade,
- activity_id uuid not null references public.activities(id) on delete cascade,
- raised_by uuid not null references auth.users(id),
- assignee_id uuid not null references auth.users(id),
- question text not null,
- response text,
- responded_by uuid references auth.users(id),
- responded_at timestamptz,
- status text not null default 'Open' check(status in('Open','Responded','Closed')),
- created_at timestamptz not null default now(),
- updated_at timestamptz not null default now()
-);
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 12px 18px;
+  border-radius: 8px;
+  display: none;
+  z-index: 9999;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+}
 
-create table public.activity_history(
- id bigint generated always as identity primary key,
- organization_id uuid not null references public.organizations(id) on delete cascade,
- activity_id uuid not null references public.activities(id) on delete cascade,
- changed_by uuid not null references auth.users(id),
- action text not null,
- old_value text,
- new_value text,
- remarks text,
- changed_at timestamptz not null default now()
-);
-
-create table public.milestones(
- id uuid primary key default gen_random_uuid(),
- organization_id uuid not null references public.organizations(id) on delete cascade,
- project_id uuid references public.projects(id) on delete set null,
- name text not null,
- target_date timestamptz,
- status text not null default 'Open',
- created_by uuid references auth.users(id),
- created_at timestamptz not null default now()
-);
-
-create table public.meeting_actions(
- id uuid primary key default gen_random_uuid(),
- organization_id uuid not null references public.organizations(id) on delete cascade,
- meeting_date timestamptz default now(),
- action text not null,
- owner_name text,
- target_date timestamptz,
- status text not null default 'Open',
- remarks text,
- created_by uuid references auth.users(id),
- created_at timestamptz not null default now()
-);
-
--- ============================================================
--- SECURITY HELPERS
--- All comparisons below are UUID-to-UUID or text-to-text.
--- ============================================================
-create or replace function public.my_org_id()
-returns uuid
-language sql stable security definer set search_path=public
-as $$
- select p.organization_id
- from public.profiles p
- where p.id = auth.uid()::uuid
- limit 1
-$$;
-
-create or replace function public.my_role()
-returns text
-language sql stable security definer set search_path=public
-as $$
- select p.role
- from public.profiles p
- where p.id = auth.uid()::uuid
- limit 1
-$$;
-
-create or replace function public.is_master()
-returns boolean
-language sql stable security definer set search_path=public
-as $$
- select exists(
-   select 1 from public.profiles p
-   where p.id = auth.uid()::uuid and p.role = 'master' and p.active = true
- )
-$$;
-
-create or replace function public.is_org_admin()
-returns boolean
-language sql stable security definer set search_path=public
-as $$
- select exists(
-   select 1 from public.profiles p
-   where p.id = auth.uid()::uuid
-     and p.role in ('master','organization_admin')
-     and p.active = true
- )
-$$;
-
-create or replace function public.is_manager()
-returns boolean
-language sql stable security definer set search_path=public
-as $$
- select exists(
-   select 1 from public.profiles p
-   where p.id = auth.uid()::uuid
-     and p.role in ('master','organization_admin','manager')
-     and p.active = true
- )
-$$;
-
--- Automatically create a profile when a Supabase Auth user is created.
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql security definer set search_path=public
-as $$
-begin
- insert into public.profiles(id, full_name, email)
- values(new.id, coalesce(new.raw_user_meta_data->>'full_name',''), new.email)
- on conflict(id) do update set email=excluded.email;
- return new;
-end
-$$;
-
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-after insert on auth.users
-for each row execute function public.handle_new_user();
-
--- Automatic activity number and organization assignment.
-create or replace function public.set_activity_defaults()
-returns trigger
-language plpgsql
-security definer set search_path=public
-as $$
-begin
- if new.activity_id is null or btrim(new.activity_id) = '' then
-   new.activity_id := 'ACT-' || to_char(clock_timestamp(),'YYYYMMDDHH24MISSMS') || '-' || substr(replace(gen_random_uuid()::text,'-',''),1,4);
- end if;
- if new.organization_id is null then
-   new.organization_id := public.my_org_id();
- end if;
- return new;
-end
-$$;
-
-drop trigger if exists trg_activity_defaults on public.activities;
-create trigger trg_activity_defaults
-before insert on public.activities
-for each row execute function public.set_activity_defaults();
-
--- Employees cannot alter the original assignment fields.
-create or replace function public.protect_activity_assignment_fields()
-returns trigger
-language plpgsql
-security definer set search_path=public
-as $$
-begin
- if auth.uid()::uuid is not null and not public.is_manager() then
-   new.title := old.title;
-   new.description := old.description;
-   new.project_id := old.project_id;
-   new.department := old.department;
-   new.assigned_by := old.assigned_by;
-   new.assigned_to := old.assigned_to;
-   new.activity_type := old.activity_type;
-   new.planned_start := old.planned_start;
-   new.target_completion := old.target_completion;
-   new.priority := old.priority;
-   new.planned_hours := old.planned_hours;
-   new.dependencies := old.dependencies;
-   new.instructions := old.instructions;
- end if;
- new.organization_id := old.organization_id;
- return new;
-end
-$$;
-
-drop trigger if exists trg_protect_activity_fields on public.activities;
-create trigger trg_protect_activity_fields
-before update on public.activities
-for each row execute function public.protect_activity_assignment_fields();
-
--- Resolve a login ID to the Auth email only when the user is active and belongs to the requested organization.
-create or replace function public.resolve_login_email(p_company_login_name text, p_login_id text)
-returns text
-language sql
-security definer
-set search_path = public
-as $$
-  select p.email
-  from public.profiles p
-  join public.organizations o on o.id = p.organization_id
-  where lower(o.login_name) = lower(trim(p_company_login_name))
-    and lower(p.login_id) = lower(trim(p_login_id))
-    and p.active = true
-    and o.active = true
-  limit 1;
-$$;
-
-grant execute on function public.resolve_login_email(text,text) to anon, authenticated;
-
--- ============================================================
--- ROW LEVEL SECURITY
--- ============================================================
-alter table public.organizations enable row level security;
-alter table public.profiles enable row level security;
-alter table public.projects enable row level security;
-alter table public.activity_types enable row level security;
-alter table public.activities enable row level security;
-alter table public.activity_clarifications enable row level security;
-alter table public.activity_history enable row level security;
-alter table public.milestones enable row level security;
-alter table public.meeting_actions enable row level security;
-
--- Organizations
-create policy org_select on public.organizations
-for select using (id = public.my_org_id() or public.is_master());
-
-create policy org_insert on public.organizations
-for insert with check (public.is_master());
-
-create policy org_update on public.organizations
-for update
-using (public.is_master() or (id = public.my_org_id() and public.is_org_admin()))
-with check (public.is_master() or (id = public.my_org_id() and public.is_org_admin()));
-
--- Profiles
-create policy profiles_select on public.profiles
-for select using (id = auth.uid()::uuid or organization_id = public.my_org_id() or public.is_master());
-
-create policy profiles_insert on public.profiles
-for insert with check (public.is_master() or (organization_id = public.my_org_id() and public.is_org_admin()));
-
-create policy profiles_update on public.profiles
-for update
-using (id = auth.uid()::uuid or (organization_id = public.my_org_id() and public.is_org_admin()) or public.is_master())
-with check (public.is_master() or organization_id = public.my_org_id());
-
--- Projects
-create policy projects_all on public.projects
-for all
-using (organization_id = public.my_org_id() or public.is_master())
-with check (organization_id = public.my_org_id() or public.is_master());
-
--- Activities
-create policy activities_select on public.activities
-for select using (organization_id = public.my_org_id() or public.is_master());
-
-create policy activities_insert on public.activities
-for insert
-with check (
- organization_id = public.my_org_id()
- and created_by = auth.uid()::uuid
- and assigned_by = auth.uid()::uuid
-);
-
-create policy activities_update on public.activities
-for update
-using (
- organization_id = public.my_org_id()
- and (assigned_to = auth.uid()::uuid or assigned_by = auth.uid()::uuid or public.is_manager())
-)
-with check (organization_id = public.my_org_id());
-
--- Activity Types
-create policy activity_types_select on public.activity_types for select using (organization_id = public.my_org_id() or public.is_master());
-create policy activity_types_insert on public.activity_types for insert with check (organization_id = public.my_org_id() and public.is_org_admin() and created_by = auth.uid()::uuid);
-create policy activity_types_update on public.activity_types for update using (organization_id = public.my_org_id() and public.is_org_admin()) with check (organization_id = public.my_org_id() and public.is_org_admin());
-create policy activity_types_delete on public.activity_types for delete using (organization_id = public.my_org_id() and public.is_org_admin());
-
--- Only the assigner/creator or manager/admin may delete an activity.
-create policy activities_delete on public.activities for delete using (organization_id = public.my_org_id() and (assigned_by = auth.uid()::uuid or created_by = auth.uid()::uuid or public.is_manager()));
-
--- Clarifications
-create policy clar_select on public.activity_clarifications
-for select using (organization_id = public.my_org_id() or public.is_master());
-
-create policy clar_insert on public.activity_clarifications
-for insert
-with check (
- organization_id = public.my_org_id()
- and raised_by = auth.uid()::uuid
- and exists (
-   select 1 from public.activities a
-   where a.id = activity_id
-     and a.organization_id = public.my_org_id()
-     and a.assigned_to = auth.uid()::uuid
- )
-);
-
-create policy clar_update on public.activity_clarifications
-for update
-using (
- organization_id = public.my_org_id()
- and (assignee_id = auth.uid()::uuid or raised_by = auth.uid()::uuid or public.is_manager())
-)
-with check (organization_id = public.my_org_id());
-
--- History
-create policy history_select on public.activity_history
-for select using (organization_id = public.my_org_id() or public.is_master());
-
-create policy history_insert on public.activity_history
-for insert with check (organization_id = public.my_org_id() and changed_by = auth.uid()::uuid);
-
--- Milestones
-create policy milestone_all on public.milestones
-for all
-using (organization_id = public.my_org_id() or public.is_master())
-with check (organization_id = public.my_org_id() or public.is_master());
-
--- Meeting actions
-create policy meeting_all on public.meeting_actions
-for all
-using (organization_id = public.my_org_id() or public.is_master())
-with check (organization_id = public.my_org_id() or public.is_master());
-
--- Helpful indexes
-create index idx_activity_types_org_active on public.activity_types(organization_id,active,name);
-create index idx_activities_org_type_status on public.activities(organization_id,activity_type,status);
-create index idx_profiles_org on public.profiles(organization_id);
-create index idx_projects_org on public.projects(organization_id);
-create index idx_activities_org on public.activities(organization_id);
-create index idx_activities_assigned_to on public.activities(assigned_to);
-create index idx_activities_target on public.activities(target_completion);
-create index idx_clarifications_org on public.activity_clarifications(organization_id);
-create index idx_history_activity on public.activity_history(activity_id);
+/* Mobile Responsive Layout */
+@media (max-width: 768px) {
+  .layout { flex-direction: column; }
+  .sidebar {
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 8px;
+  }
+  .nav { white-space: nowrap; padding: 8px 12px; }
+  .content { padding: 12px; }
+}
