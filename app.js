@@ -1,12 +1,36 @@
-document.addEventListener("DOMContentLoaded",async()=>{
- db=supabase.createClient(SUPABASE_CONFIG.url,SUPABASE_CONFIG.anonKey);
- document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>loadPage(b.dataset.page)));
- await initAuth();
-});
-async function loadPage(page){
- document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));
- const p=el(page);if(!p)return;p.classList.remove("hidden");
- document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
- const fn={dashboard:renderDashboard,own:renderOwn,assign:renderAssign,assigned:renderAssigned,byme:renderByMe,clarifications:renderClarifications,history:renderHistory,projects:renderProjects,calendar:renderCalendar,gantt:renderGantt,milestones:renderMilestones,meetings:renderMeetings,reports:renderReports,users:renderUsers,security:renderSecurity,settings:renderSettings}[page];
- if(fn)await fn();
+const routes = {
+  dashboard: renderDashboard,
+  own: renderOwn,
+  assign: renderAssign,
+  assigned: renderAssigned,
+  byme: renderByMe,
+  clarifications: renderClarifications,
+  history: renderHistory,
+  projects: renderProjects,
+  calendar: renderCalendar,
+  gantt: renderGantt,
+  milestones: renderMilestones,
+  meetings: renderMeetings,
+  reports: renderReports,
+  users: renderUsers,
+  security: renderSecurity,
+  settings: renderSettings
+};
+
+function loadPage(page) {
+  document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.page === page));
+  document.querySelectorAll(".page").forEach((p) => p.classList.add("hidden"));
+  const target = el(page);
+  if (target) target.classList.remove("hidden");
+  if (typeof routes[page] === "function") {
+    routes[page]();
+  }
 }
+
+document.querySelectorAll(".nav").forEach((b) => {
+  b.addEventListener("click", () => loadPage(b.dataset.page));
+});
+
+window.addEventListener("DOMContentLoaded", () => {
+  if (typeof initAuth === "function") initAuth();
+});
