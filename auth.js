@@ -15,7 +15,7 @@ async function loadUser(user) {
     .eq("id", user.id)
     .single();
 
-  if (error || !data?.organization_id) {
+  if (error || (!data?.organization_id && data?.role !== "master")) {
     showLogin();
     el("loginMsg").textContent =
       "Your account is not assigned to an organization. Contact the organization administrator.";
@@ -41,9 +41,11 @@ async function loadUser(user) {
   currentProfile = data;
   el("loginView").classList.add("hidden");
   el("appView").classList.remove("hidden");
-  el("userBadge").textContent = `${data.full_name || user.email} | ${
-    data.organizations?.name || "No Organization"
-  } | ${data.role}`;
+
+  const isGlobalAdmin = data.login_id?.toLowerCase() === "administrator";
+  el("userBadge").textContent = isGlobalAdmin
+    ? `${data.full_name || "Kesavan"} | ${data.role}`
+    : `${data.full_name || user.email} | ${data.organizations?.name || "No Organization"} | ${data.role}`;
 
   document
     .querySelectorAll(".manager")
@@ -80,13 +82,17 @@ async function login() {
     return;
   }
 
-  if (!company && loginId.toLowerCase() !== "administrator") {
+  const isAdminLogin = loginId.toLowerCase() === "administrator";
+  if (!company && !isAdminLogin) {
     el("loginMsg").textContent =
       "Company login name, User ID and password are required.";
     return;
   }
 
-  const normalizedCompany = company.toLowerCase().replace(/\s+/g, "-");
+  const normalizedCompany = isAdminLogin
+    ? ""
+    : company.toLowerCase().replace(/\s+/g, "-");
+
   const { data: emailData, error: emailErr } = await db.rpc(
     "resolve_login_email",
     {
@@ -96,7 +102,9 @@ async function login() {
   );
 
   if (emailErr || !emailData) {
-    el("loginMsg").textContent = "Invalid Company Login Name or User ID.";
+    el("loginMsg").textContent = isAdminLogin
+      ? "Invalid Administrator User ID."
+      : "Invalid Company Login Name or User ID.";
     return;
   }
 
@@ -112,11 +120,11 @@ async function login() {
 
   const { data: p } = await db
     .from("profiles")
-    .select("organization_id,active")
+    .select("organization_id,active,role")
     .eq("id", data.user.id)
     .single();
 
-  if (!p?.active || !p?.organization_id) {
+  if (!p?.active || (!p?.organization_id && p?.role !== "master")) {
     await db.auth.signOut();
     el("loginMsg").textContent =
       "This user is inactive or not assigned to a company.";
