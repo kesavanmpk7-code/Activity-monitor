@@ -42,10 +42,11 @@ async function loadUser(user) {
   el("loginView").classList.add("hidden");
   el("appView").classList.remove("hidden");
 
-  const isGlobalAdmin = data.login_id?.toLowerCase() === "administrator";
-  el("userBadge").textContent = isGlobalAdmin
-    ? `${data.full_name || "Kesavan"} | ${data.role}`
-    : `${data.full_name || user.email} | ${data.organizations?.name || "No Organization"} | ${data.role}`;
+  // Show organization name ONLY if one is assigned/switched; otherwise show Kesavan | master
+  const orgName = data.organizations?.name;
+  el("userBadge").textContent = orgName
+    ? `${data.full_name || user.email} | ${orgName} | ${data.role}`
+    : `${data.full_name || user.email} | ${data.role}`;
 
   document
     .querySelectorAll(".manager")
@@ -140,3 +141,4 @@ async function logout() {
   await db.auth.signOut();
   showLogin();
 }
+
