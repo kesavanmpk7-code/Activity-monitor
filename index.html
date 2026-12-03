@@ -272,7 +272,6 @@ document.write('<scr'+'ipt src="https://' + 'cdn.jsdelivr.net/npm/@supabase/supa
 </main>
 </div>
 </div>
-
 <div id="toast" class="toast"></div>
 <script src="config.js"></script>
 <script src="common.js"></script>
@@ -287,9 +286,7 @@ if (typeof statusBadge !== "function") {
 <script src="dashboard.js"></script>
 <script src="activities.js"></script>
 <script src="assign.js"></script>
-<script src="assignments.js"></script>
 <script src="update.js"></script>
-<script src="updates.js"></script>
 <script src="clarifications.js"></script>
 <script src="history.js"></script>
 <script src="projects.js"></script>
@@ -303,19 +300,17 @@ if (typeof statusBadge !== "function") {
 <script src="settings.js"></script>
 <script src="app.js"></script>
 <script>
+// Fallback safety check if db or login() failed to bind
 window.addEventListener("load", () => {
-  setTimeout(() => {
-    const dash = document.getElementById("dashboard");
-    if (dash && !dash.innerHTML.trim()) {
-      dash.innerHTML = `<div class="card"><h3>Diagnostic Status</h3>
-        <p><b>db connected:</b> ${!!window.db}</p>
-        <p><b>currentUser:</b> ${window.currentUser?.email || "Not loaded"}</p>
-        <p><b>renderDashboard:</b> ${typeof window.renderDashboard}</p>
-        <p><b>loadPage:</b> ${typeof window.loadPage}</p>
-        <p><b>renderSettings:</b> ${typeof window.renderSettings}</p>
-      </div>`;
-    }
-  }, 2500);
+  if (!window.db && window.supabase && window.SUPABASE_URL && window.SUPABASE_ANON_KEY) {
+    window.db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+  }
+  if (!window.db) {
+    const m = document.getElementById("loginMsg");
+    if (m) m.textContent = "Database config missing: check config.js URL and anon key.";
+  } else if (typeof initAuth === "function" && !window.currentUser) {
+    initAuth();
+  }
 });
 </script>
 </body>
