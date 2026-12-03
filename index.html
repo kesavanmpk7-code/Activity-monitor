@@ -76,7 +76,7 @@ body {
 }
 .layout { display: flex; min-height: calc(100vh - 54px); }
 .sidebar {
-  width: 230px;
+  width: 240px;
   background: #ffffff;
   border-right: 1px solid #e2e8f0;
   padding: 12px;
@@ -158,20 +158,27 @@ button.primary { background: #2563eb; color: #ffffff; border-color: #2563eb; }
 button.primary:hover { background: #1d4ed8; }
 button.ghost { background: transparent; color: #ffffff; border-color: #475569; }
 
-/* Badges, Tables & Clarifications */
+/* Color-Coded Badges */
 .badge {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  background: #e2e8f0;
-  color: #334155;
+  white-space: nowrap;
 }
+.badge-red { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+.badge-yellow { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+.badge-orange { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
+.badge-blue { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.badge-green { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+.badge-gray { background: #e2e8f0; color: #334155; }
+
+/* Tables & Clarifications */
 .tablewrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
-th { background: #f8fafc; font-weight: 600; color: #475569; }
+th { background: #f8fafc; font-weight: 600; color: #475569; white-space: nowrap; }
 
 .question, .answer {
   padding: 10px 12px;
@@ -216,40 +223,35 @@ document.write('<scr'+'ipt src="https://' + 'cdn.jsdelivr.net/npm/@supabase/supa
 <body>
 <div id="loginView" class="login-wrap">
   <div class="login-card">
-    <h1>Standard Planner</h1>
-    <p>Secure activity and task management</p>
-    <input id="loginCompany" placeholder="Company login name">
-    <input id="loginId" placeholder="User ID">
-    <input id="loginPassword" type="password" placeholder="Password">
-    <button class="primary" onclick="login()">Sign in</button>
+    <h1>📋 Standard Planner</h1>
+    <p>🔐 Secure activity and task management</p>
+    <input id="loginCompany" placeholder="🏢 Company login name">
+    <input id="loginId" placeholder="👤 User ID">
+    <input id="loginPassword" type="password" placeholder="🔑 Password">
+    <button class="primary" onclick="login()">🚀 Sign in</button>
     <div id="loginMsg" class="msg"></div>
   </div>
 </div>
 
 <div id="appView" class="app hidden">
 <header class="topbar">
-  <div><b>Standard Planner</b> <span id="userBadge"></span></div>
-  <button class="ghost" onclick="logout()">Logout</button>
+  <div><b>📋 Standard Planner</b> <span id="userBadge"></span></div>
+  <button class="ghost" onclick="logout()">🚪 Logout</button>
 </header>
 
 <div class="layout">
 <aside class="sidebar">
-  <button class="nav active" data-page="dashboard">Dashboard</button>
-  <button class="nav" data-page="own">My Own Activities</button>
-  <button class="nav" data-page="assign">Assign Work</button>
-  <button class="nav" data-page="assigned">Assigned to Me</button>
-  <button class="nav" data-page="byme">Assigned by Me</button>
-  <button class="nav" data-page="clarifications">Clarifications</button>
-  <button class="nav" data-page="history">Activity History</button>
-  <button class="nav" data-page="projects">Projects</button>
-  <button class="nav" data-page="calendar">Calendar</button>
-  <button class="nav" data-page="gantt">Gantt / Roadmap</button>
-  <button class="nav" data-page="milestones">Milestones</button>
-  <button class="nav" data-page="meetings">Meeting Actions</button>
-  <button class="nav" data-page="reports">Reports</button>
-  <button class="nav orgadmin" data-page="users">User Management</button>
-  <button class="nav manager" data-page="security">Password & Security</button>
-  <button class="nav manager" data-page="settings">Master Settings</button>
+  <button class="nav active" data-page="dashboard">📊 Dashboard</button>
+  <button class="nav" data-page="own">📝 My Own Activities</button>
+  <button class="nav" data-page="assign">📤 Assign Work</button>
+  <button class="nav" data-page="assigned">📥 Assigned to Me</button>
+  <button class="nav" data-page="byme">📋 Assigned by Me</button>
+  <button class="nav" data-page="clarifications">💬 Clarifications</button>
+  <button class="nav" data-page="history">🕒 Activity History</button>
+  <button class="nav" data-page="reports">📈 Summary Report</button>
+  <button class="nav orgadmin" data-page="users">👥 User Management</button>
+  <button class="nav manager" data-page="security">🔒 Password & Security</button>
+  <button class="nav manager" data-page="settings">⚙️ Master Settings</button>
 </aside>
 
 <main class="content">
@@ -260,11 +262,6 @@ document.write('<scr'+'ipt src="https://' + 'cdn.jsdelivr.net/npm/@supabase/supa
 <section id="byme" class="page hidden"></section>
 <section id="clarifications" class="page hidden"></section>
 <section id="history" class="page hidden"></section>
-<section id="projects" class="page hidden"></section>
-<section id="calendar" class="page hidden"></section>
-<section id="gantt" class="page hidden"></section>
-<section id="milestones" class="page hidden"></section>
-<section id="meetings" class="page hidden"></section>
 <section id="reports" class="page hidden"></section>
 <section id="users" class="page hidden manager"></section>
 <section id="security" class="page hidden manager"></section>
@@ -272,16 +269,10 @@ document.write('<scr'+'ipt src="https://' + 'cdn.jsdelivr.net/npm/@supabase/supa
 </main>
 </div>
 </div>
+
 <div id="toast" class="toast"></div>
 <script src="config.js"></script>
 <script src="common.js"></script>
-<script>
-if (typeof statusBadge !== "function") {
-  window.statusBadge = function(s) {
-    return `<span class="badge">${esc(s || "")}</span>`;
-  };
-}
-</script>
 <script src="auth.js"></script>
 <script src="dashboard.js"></script>
 <script src="activities.js"></script>
@@ -289,25 +280,19 @@ if (typeof statusBadge !== "function") {
 <script src="update.js"></script>
 <script src="clarifications.js"></script>
 <script src="history.js"></script>
-<script src="projects.js"></script>
-<script src="calendar.js"></script>
-<script src="gantt.js"></script>
-<script src="milestones.js"></script>
-<script src="meetings.js"></script>
 <script src="reports.js"></script>
 <script src="users.js"></script>
 <script src="security.js"></script>
 <script src="settings.js"></script>
 <script src="app.js"></script>
 <script>
-// Fallback safety check if db or login() failed to bind
 window.addEventListener("load", () => {
   if (!window.db && window.supabase && window.SUPABASE_URL && window.SUPABASE_ANON_KEY) {
     window.db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
   }
   if (!window.db) {
     const m = document.getElementById("loginMsg");
-    if (m) m.textContent = "Database config missing: check config.js URL and anon key.";
+    if (m) m.textContent = "⚠️ Database config missing: check config.js URL and anon key.";
   } else if (typeof initAuth === "function" && !window.currentUser) {
     initAuth();
   }
@@ -315,3 +300,4 @@ window.addEventListener("load", () => {
 </script>
 </body>
 </html>
+
