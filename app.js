@@ -6,11 +6,6 @@ const routes = {
   byme: () => typeof renderByMe === "function" && renderByMe(),
   clarifications: () => typeof renderClarifications === "function" && renderClarifications(),
   history: () => typeof renderHistory === "function" && renderHistory(),
-  projects: () => typeof renderProjects === "function" && renderProjects(),
-  calendar: () => typeof renderCalendar === "function" && renderCalendar(),
-  gantt: () => typeof renderGantt === "function" && renderGantt(),
-  milestones: () => typeof renderMilestones === "function" && renderMilestones(),
-  meetings: () => typeof renderMeetings === "function" && renderMeetings(),
   reports: () => typeof renderReports === "function" && renderReports(),
   users: () => typeof renderUsers === "function" && renderUsers(),
   security: () => typeof renderSecurity === "function" && renderSecurity(),
@@ -32,3 +27,4 @@ document.querySelectorAll(".nav").forEach((b) => {
 if (typeof initAuth === "function") {
   initAuth();
 }
+
