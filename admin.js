@@ -150,6 +150,9 @@ async function renderAdminConsole() {
                     <button type="button" onclick="adminToggleOrganization('${o.id}', ${!o.active})">
                       ${o.active ? "Deactivate" : "Activate"}
                     </button>
+                    <button type="button" style="color:#dc2626;border-color:#fca5a5;" onclick="adminDeleteOrganization('${o.id}', '${esc(o.name)}')" title="Delete Trial Organization">
+                      &#128465;&#65039; Delete
+                    </button>
                   </div>
                 </td>
               </tr>`;
@@ -205,6 +208,41 @@ async function adminToggleOrganization(orgId, makeActive) {
   const { error } = await db.from("organizations").update({ active: makeActive }).eq("id", orgId);
   if (error) { toast("Error: " + error.message); return; }
   toast(makeActive ? "Organization activated" : "Organization deactivated");
+  renderAdminConsole();
+}
+
+async function adminDeleteOrganization(orgId, orgName) {
+  if (!confirm("Permanently delete organization \"" + orgName + "\" and all its test users and activities? This cannot be undone.")) {
+    return;
+  }
+
+  await db.from("activity_history").delete().eq("organization_id", orgId);
+  await db.from("activity_clarifications").delete().eq("organization_id", orgId);
+  await db.from("activities").delete().eq("organization_id", orgId);
+  await db.from("activity_types").delete().eq("organization_id", orgId);
+  await db.from("profiles").delete().eq("organization_id", orgId);
+
+  const { data, error } = await db
+    .from("organizations")
+    .delete()
+    .eq("id", orgId)
+    .select();
+
+  if (error) {
+    toast("Cannot delete organization: " + error.message);
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    toast("Delete blocked by database policy. Run the DELETE RLS policy for organizations in Supabase.");
+    return;
+  }
+
+  if (window._selectedAdminOrgId === orgId) {
+    window._selectedAdminOrgId = null;
+  }
+
+  toast("Organization deleted: " + orgName);
   renderAdminConsole();
 }
 
