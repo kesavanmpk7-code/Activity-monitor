@@ -120,7 +120,30 @@
 
   <div id="toast" class="toast"></div>
 
-  <!-- ==================== BULLETPROOF SEQUENTIAL SCRIPT LOADER ==================== -->
+    <!-- ==================== STANDARD SCRIPTS IN STRICT ORDER ==================== -->
+  <script src="https://jsdelivr.net"></script>
+  <script src="config.js"></script>
+  <script>
+    // Safety fallback: initialize window.db immediately if config.js didn't create it
+    if (!window.db && typeof supabase !== "undefined") {
+      window.SUPABASE_URL = window.SUPABASE_URL || ("https://" + "fattbhfejlsjlrifnesb" + ".supabase.co");
+      window.SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "sb_publishable_qsTJfNpU2r-c0xQP7hM-0g_ao0dWY1p";
+      window.db = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+    }
+  </script>
+  <script src="common.js"></script>
+  <script src="auth.js"></script>
+  <script src="admin.js"></script>
+  <script src="dashboard.js"></script>
+  <script src="gantt.js"></script>
+  <script src="activities.js"></script>
+  <script src="assign.js"></script>
+  <script src="update.js"></script>
+  <script src="clarifications.js"></script>
+  <script src="history.js"></script>
+  <script src="reports.js"></script>
+  <script src="app.js"></script>
+
   <script>
     function toggleLoginTab(mode) {
       var uForm = document.getElementById("userLoginForm");
@@ -135,7 +158,7 @@
         aForm.classList.remove("hidden");
         uBtn.classList.remove("active");
         aBtn.classList.add("active");
-        if (sub) sub.textContent = "Administrator Console — Organization & User Control";
+        if (sub) sub.textContent = "Administrator Console - Organization & User Control";
       } else {
         aForm.classList.add("hidden");
         uForm.classList.remove("hidden");
@@ -145,43 +168,6 @@
       }
       if (typeof setLoginMode === "function") setLoginMode(mode);
     }
-
-    (function loadAppScripts() {
-      var scripts = [
-        "https://" + "cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
-        "config.js",
-        "common.js",
-        "auth.js",
-        "admin.js",
-        "dashboard.js",
-        "gantt.js",
-        "activities.js",
-        "assign.js",
-        "update.js",
-        "clarifications.js",
-        "history.js",
-        "reports.js",
-        "app.js"
-      ];
-
-      function loadNext(index) {
-        if (index >= scripts.length) {
-          if (typeof initAuth === "function") initAuth();
-          return;
-        }
-        var s = document.createElement("script");
-        s.src = scripts[index];
-        s.onload = function () { loadNext(index + 1); };
-        s.onerror = function () {
-          var msg = document.getElementById("loginMsg");
-          if (msg) msg.textContent = "⚠️ Failed to load script: " + scripts[index];
-          loadNext(index + 1);
-        };
-        document.body.appendChild(s);
-      }
-
-      loadNext(0);
-    })();
   </script>
 </body>
 </html>
