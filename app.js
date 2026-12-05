@@ -1,17 +1,23 @@
 async function loadPage(page) {
   window.currentPage = page;
+
   document.querySelectorAll(".page").forEach((p) => p.classList.add("hidden"));
   const target = el(page);
-  if (target) target.classList.remove("hidden");
+  if (target) {
+    target.classList.remove("hidden");
+  }
 
-  document.querySelectorAll(".nav").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.page === page);
+  document.querySelectorAll("#sidebar .nav").forEach((btn) => {
+    const isMatch =
+      btn.dataset.page === page ||
+      (btn.getAttribute("onclick") || "").includes(`'${page}'`);
+    btn.classList.toggle("active", isMatch);
   });
 
   const routes = {
     adminConsole: typeof renderAdminConsole === "function" ? renderAdminConsole : null,
     dashboard: typeof renderDashboard === "function" ? renderDashboard : null,
-    gantt: typeof renderGantt === "function" ? renderGantt : null,
+    gantt: typeof renderGanttPage === "function" ? renderGanttPage : (typeof renderDashboard === "function" ? renderDashboard : null),
     own: typeof renderOwn === "function" ? renderOwn : null,
     assign: typeof renderAssign === "function" ? renderAssign : null,
     assigned: typeof renderAssigned === "function" ? renderAssigned : null,
@@ -26,22 +32,26 @@ async function loadPage(page) {
     try {
       await handler();
     } catch (err) {
-      console.error(err);
-      if (target) target.innerHTML = `<div class="card">⚠️ ${esc(err.message)}</div>`;
+      console.error(`Error rendering "${page}":`, err);
+      if (target) {
+        target.innerHTML = `<div class="card">⚠️ ${esc(err.message || "Failed to load page")}</div>`;
+      }
     }
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  el("userLoginForm")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    loginUser();
-  });
+  const userForm = el("userLoginForm");
+  if (userForm) {
+    userForm.addEventListener("submit", handleUserLogin);
+  }
 
-  el("adminLoginForm")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    loginAdmin();
-  });
+  const adminForm = el("adminLoginForm");
+  if (adminForm) {
+    adminForm.addEventListener("submit", handleAdminLogin);
+  }
 
-  initAuth();
+  if (typeof initAuth === "function") {
+    initAuth();
+  }
 });
