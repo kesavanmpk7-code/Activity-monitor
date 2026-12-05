@@ -1,58 +1,139 @@
-window.db = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+window.db = null;
 window.currentUser = null;
 window.currentProfile = null;
-window.isAdminSession = false;
 window.currentPage = "dashboard";
 
 function el(id) { return document.getElementById(id); }
+
 function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, (m) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
   }[m]));
 }
+
 function toast(msg) {
   const t = el("toast");
   if (!t) return;
   t.textContent = msg;
   t.style.display = "block";
-  setTimeout(() => (t.style.display = "none"), 3200);
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => (t.style.display = "none"), 3400);
 }
-function fmtDate(v) { return v ? new Date(v).toLocaleString() : "-"; }
+
+function fmtDate(v) { return v ? new Date(v).toLocaleString() : ""; }
 function fmtShortDate(v) { return v ? new Date(v).toLocaleDateString() : "-"; }
-function toISODate(v) { return v ? new Date(v).toISOString().slice(0, 10) : ""; }
 
 function statusBadge(s) {
   const val = String(s || "");
   const map = {
-    "Not Started": { cls: "badge-red", icon: "🔴" },
-    "Acknowledged": { cls: "badge-blue", icon: "👀" },
-    "In Progress": { cls: "badge-yellow", icon: "🟡" },
-    "Temp. Hold": { cls: "badge-orange", icon: "⏸️" },
-    "On Hold": { cls: "badge-orange", icon: "⏸️" },
-    "Completed – Awaiting Review": { cls: "badge-blue", icon: "🔵" },
-    "Closed/Approved": { cls: "badge-green", icon: "🟢" },
-    "Critical": { cls: "badge-red", icon: "🚨" },
-    "High": { cls: "badge-orange", icon: "🔥" },
-    "Medium": { cls: "badge-yellow", icon: "⚡" },
-    "Low": { cls: "badge-green", icon: "🌱" },
-    "Open": { cls: "badge-yellow", icon: "🟡" },
-    "Responded": { cls: "badge-blue", icon: "💬" },
-    "Closed": { cls: "badge-green", icon: "✅" }
+    "Not Started": { cls: "badge-red", icon: "&#128308;" },
+    "Acknowledged": { cls: "badge-blue", icon: "&#128064;" },
+    "In Progress": { cls: "badge-yellow", icon: "&#128993;" },
+    "On Hold": { cls: "badge-orange", icon: "&#9208;&#65039;" },
+    "Completed – Awaiting Review": { cls: "badge-blue", icon: "&#128309;" },
+    "Completed - Awaiting Review": { cls: "badge-blue", icon: "&#128309;" },
+    "Closed/Approved": { cls: "badge-green", icon: "&#128994;" },
+    "Critical": { cls: "badge-red", icon: "&#128680;" },
+    "High": { cls: "badge-orange", icon: "&#128293;" },
+    "Medium": { cls: "badge-yellow", icon: "&#9889;" },
+    "Low": { cls: "badge-green", icon: "&#127793;" },
+    "Open": { cls: "badge-yellow", icon: "&#128993;" },
+    "Responded": { cls: "badge-blue", icon: "&#128172;" },
+    "Closed": { cls: "badge-green", icon: "&#9989;" }
   };
-  const b = map[val] || { cls: "badge-gray", icon: "🏷️" };
+  const b = map[val] || { cls: "badge-gray", icon: "&#127991;&#65039;" };
   return `<span class="badge ${b.cls}">${b.icon} ${esc(val)}</span>`;
 }
 
 function openDrawer(title, bodyHtml) {
-  el("drawerTitle").innerHTML = title;
-  el("drawerBody").innerHTML = bodyHtml;
-  el("drawerBackdrop").classList.remove("hidden");
-  el("activityDrawer").classList.remove("hidden");
+  const drawer = el("activityDrawer");
+  const backdrop = el("drawerBackdrop");
+  if (drawer && backdrop) {
+    if (el("drawerTitle")) el("drawerTitle").innerHTML = title;
+    if (el("drawerBody")) el("drawerBody").innerHTML = bodyHtml;
+    backdrop.classList.remove("hidden");
+    drawer.classList.remove("hidden");
+    return;
+  }
+
+  let modal = el("appDrawerModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "appDrawerModal";
+    modal.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.55);display:flex;justify-content:center;align-items:center;z-index:9998;padding:16px;";
+    document.body.appendChild(modal);
+  }
+  modal.classList.remove("hidden");
+  modal.innerHTML = `
+    <div class="card" style="width:min(760px,96vw);max-height:90vh;overflow-y:auto;margin:0;box-shadow:0 25px 50px -12px rgba(0,0,0,0.25);">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:14px;">
+        <h3 style="margin:0;">${title}</h3>
+        <button type="button" onclick="closeDrawer()" style="border:none;background:transparent;font-size:1.2rem;cursor:pointer;">&#10005;</button>
+      </div>
+      <div>${bodyHtml}</div>
+    </div>`;
 }
 
 function closeDrawer() {
-  el("drawerBackdrop").classList.add("hidden");
-  el("activityDrawer").classList.add("hidden");
+  el("drawerBackdrop")?.classList.add("hidden");
+  el("activityDrawer")?.classList.add("hidden");
+  el("appDrawerModal")?.classList.add("hidden");
+}
+
+window.openDrawerModal = openDrawer;
+window.closeDrawerModal = closeDrawer;
+
+function filterDynamicTable(tableId, query) {
+  const q = query.toLowerCase().trim();
+  const rows = document.querySelectorAll(`#${tableId} tbody tr`);
+  rows.forEach((tr) => {
+    const text = tr.textContent.toLowerCase();
+    tr.style.display = text.includes(q) ? "" : "none";
+  });
+}
+
+function filterDynamicTableStatus(tableId, statusVal) {
+  const rows = document.querySelectorAll(`#${tableId} tbody tr`);
+  rows.forEach((tr) => {
+    const rowStatus = tr.getAttribute("data-status") || "";
+    tr.style.display = !statusVal || rowStatus === statusVal ? "" : "none";
+  });
+}
+
+function sortDynamicTable(tableId, colIndex) {
+  const table = el(tableId);
+  if (!table) return;
+  const tbody = table.querySelector("tbody");
+  const rows = Array.from(tbody.querySelectorAll("tr"));
+  const asc = table.getAttribute("data-sort-dir") !== "asc";
+  table.setAttribute("data-sort-dir", asc ? "asc" : "desc");
+
+  rows.sort((a, b) => {
+    const aText = a.children[colIndex]?.textContent.trim() || "";
+    const bText = b.children[colIndex]?.textContent.trim() || "";
+    return asc ? aText.localeCompare(bText, undefined, { numeric: true }) : bText.localeCompare(aText, undefined, { numeric: true });
+  });
+  rows.forEach((r) => tbody.appendChild(r));
+}
+
+function exportTableCSV(tableId, filename = "export.csv") {
+  const table = el(tableId);
+  if (!table) return;
+  const csv = Array.from(table.querySelectorAll("tr"))
+    .filter((tr) => tr.style.display !== "none")
+    .map((tr) =>
+      Array.from(tr.querySelectorAll("th,td"))
+        .slice(0, -1)
+        .map((cell) => `"${cell.textContent.replace(/\s+/g, " ").trim().replace(/"/g, '""')}"`)
+        .join(",")
+    )
+    .join("\n");
+
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
 }
 
 async function logHistory(activityId, action, oldValue = "", newValue = "", remarks = "") {
@@ -72,7 +153,7 @@ async function usersForSelect() {
   if (!currentProfile?.organization_id) return [];
   const { data, error } = await db
     .from("profiles")
-    .select("id,full_name,email,login_id,role,department,active")
+    .select("id,full_name,login_id,email,role,department,active")
     .eq("organization_id", currentProfile.organization_id)
     .eq("active", true)
     .order("full_name");
@@ -81,65 +162,23 @@ async function usersForSelect() {
 }
 
 function userOptions(users, selected = "") {
-  return `<option value="">👤 Select user</option>` + users.map((u) =>
-    `<option value="${u.id}" ${u.id === selected ? "selected" : ""}>[${esc(u.login_id || "-")}] ${esc(u.full_name || u.email)}</option>`
-  ).join("");
+  return `<option value="">-- Select employee --</option>` +
+    users.map((u) => `<option value="${u.id}" ${u.id === selected ? "selected" : ""}>${esc(u.full_name || u.login_id)} (${esc(u.login_id || "")})</option>`).join("");
 }
 
 async function activityTypesForSelect() {
   if (!currentProfile?.organization_id) return [];
-  const { data } = await db
+  const { data, error } = await db
     .from("activity_types")
-    .select("id,name,active")
+    .select("id,name,description,active")
     .eq("organization_id", currentProfile.organization_id)
     .eq("active", true)
     .order("name");
+  if (error) throw error;
   return data || [];
 }
 
 function activityTypeOptions(types, selected = "") {
-  return `<option value="">📂 Select category</option>` + types.map((t) =>
-    `<option value="${esc(t.name)}" ${t.name === selected ? "selected" : ""}>${esc(t.name)}</option>`
-  ).join("");
-}
-
-// Reusable Dynamic Table Filter + Sort + CSV Export Helper
-function filterDynamicTable(inputId, tbodyId) {
-  const q = (el(inputId)?.value || "").toLowerCase().trim();
-  const rows = el(tbodyId)?.querySelectorAll("tr") || [];
-  rows.forEach((tr) => {
-    tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
-  });
-}
-
-function sortDynamicTable(tableId, colIndex) {
-  const tbl = el(tableId);
-  if (!tbl) return;
-  const tbody = tbl.querySelector("tbody");
-  const rows = Array.from(tbody.querySelectorAll("tr"));
-  const asc = tbl.dataset.sortDir !== "asc";
-  tbl.dataset.sortDir = asc ? "asc" : "desc";
-  rows.sort((a, b) => {
-    const tA = (a.children[colIndex]?.innerText || "").trim().toLowerCase();
-    const tB = (b.children[colIndex]?.innerText || "").trim().toLowerCase();
-    return asc ? tA.localeCompare(tB, undefined, { numeric: true }) : tB.localeCompare(tA, undefined, { numeric: true });
-  });
-  rows.forEach((r) => tbody.appendChild(r));
-}
-
-function exportTableCSV(tableId, filename = "export.csv") {
-  const tbl = el(tableId);
-  if (!tbl) return;
-  const lines = Array.from(tbl.querySelectorAll("tr"))
-    .filter((r) => r.style.display !== "none")
-    .map((r) =>
-      Array.from(r.querySelectorAll("th,td"))
-        .map((c) => `"${c.innerText.replace(/\s+/g, " ").trim().replace(/"/g, '""')}"`)
-        .join(",")
-    );
-  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
+  return `<option value="">-- Select category --</option>` +
+    types.map((t) => `<option value="${esc(t.name)}" ${t.name === selected ? "selected" : ""}>${esc(t.name)}</option>`).join("");
 }
