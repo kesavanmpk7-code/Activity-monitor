@@ -64,7 +64,6 @@ function showLogin() {
   el("backToAdminBtn")?.classList.add("hidden");
 }
 
-// ==================== USER PASSWORDLESS LOGIN (User ID + Name or Email) ====================
 async function handleUserLogin(e) {
   if (e) e.preventDefault();
   const loginId = (el("uLoginId")?.value || "").trim();
@@ -122,7 +121,6 @@ async function handleUserLogin(e) {
   await enterUserWorkspace(matchedProfile);
 }
 
-// ==================== ADMINISTRATOR LOGIN ====================
 async function handleAdminLogin(e) {
   if (e) e.preventDefault();
   const rawId = (el("aLoginId")?.value || "").trim();
@@ -143,7 +141,7 @@ async function handleAdminLogin(e) {
       p_login_id: rawId
     });
     if (resErr || !resolvedEmail) {
-      if (msg) msg.textContent = "❌ Please enter your full Administrator Email address (e.g. admin@domain.com).";
+      if (msg) msg.textContent = "❌ Please enter your full Administrator Email address.";
       return;
     }
     emailToUse = resolvedEmail;
@@ -168,7 +166,6 @@ async function handleAdminLogin(e) {
   }
 }
 
-// ==================== PHASE 1: ADMINISTRATOR CONSOLE ====================
 async function enterAdminConsole(authUser, isRestore = false) {
   let { data: prof } = await db
     .from("profiles")
@@ -230,11 +227,28 @@ async function enterAdminConsole(authUser, isRestore = false) {
     sidebar.classList.add("hidden");
   }
 
-  await loadPage("adminConsole");
+  // Guarantee #adminConsole exists inside main.content even if index.html lacked it
+  let adminSection = el("adminConsole");
+  if (!adminSection) {
+    const mainContent = document.querySelector("main.content") || document.querySelector(".layout") || el("appView");
+    adminSection = document.createElement("section");
+    adminSection.id = "adminConsole";
+    adminSection.className = "page";
+    mainContent.appendChild(adminSection);
+  }
+
+  document.querySelectorAll(".page").forEach((p) => p.classList.add("hidden"));
+  adminSection.classList.remove("hidden");
+
+  if (typeof renderAdminConsole === "function") {
+    await renderAdminConsole();
+  } else {
+    adminSection.innerHTML = `<div class="card">⚠️ <b>admin.js</b> is missing or failed to load. Ensure <code>admin.js</code> is uploaded to your GitHub repository.</div>`;
+  }
+
   return true;
 }
 
-// ==================== PHASE 2: USER WORKSPACE ====================
 async function enterUserWorkspace(profile, openedByAdmin = false) {
   window.currentProfile = profile;
   window.currentUser = { id: profile.id, email: profile.email || "" };
