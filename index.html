@@ -36,7 +36,7 @@
       </div>
 
       <!-- USER LOGIN FORM (Default: User ID + Name or Email, No Password/PIN) -->
-      <form id="userLoginForm">
+      <form id="userLoginForm" onsubmit="event.preventDefault(); if(window.handleUserLogin) handleUserLogin(event);">
         <label>🆔 User ID (Defined by Administrator) *</label>
         <input id="uLoginId" type="text" placeholder="e.g. EMP01" required autocomplete="off" />
 
@@ -47,7 +47,7 @@
       </form>
 
       <!-- ADMINISTRATOR LOGIN FORM (Hidden until toggled) -->
-      <form id="adminLoginForm" class="hidden">
+      <form id="adminLoginForm" class="hidden" onsubmit="event.preventDefault(); if(window.handleAdminLogin) handleAdminLogin(event);">
         <label>🛡️ Administrator ID / Email *</label>
         <input id="aLoginId" type="text" placeholder="administrator or admin@company.com" required />
 
@@ -120,7 +120,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <!-- Inline Tab Switcher Guarantee -->
+  <!-- ==================== BULLETPROOF SEQUENTIAL SCRIPT LOADER ==================== -->
   <script>
     function toggleLoginTab(mode) {
       var uForm = document.getElementById("userLoginForm");
@@ -145,23 +145,43 @@
       }
       if (typeof setLoginMode === "function") setLoginMode(mode);
     }
-  </script>
-  <!-- ==================== SCRIPTS (STRICT LOAD ORDER) ==================== -->
-  <script src="https://unpkg.com"></script>
-  <script src="config.js"></script>
-  <script src="common.js"></script>
-  <script src="auth.js"></script>
-  <script src="admin.js"></script>
-  <script src="dashboard.js"></script>
-  <script src="gantt.js"></script>
-  <script src="activities.js"></script>
-  <script src="assign.js"></script>
-  <script src="update.js"></script>
-  <script src="clarifications.js"></script>
-  <script src="history.js"></script>
-  <script src="reports.js"></script>
-  <script src="app.js"></script>
-  
 
+    (function loadAppScripts() {
+      var scripts = [
+        "https://jsdelivr.net" + "/npm/@supabase/supabase-js@2",
+        "config.js",
+        "common.js",
+        "auth.js",
+        "admin.js",
+        "dashboard.js",
+        "gantt.js",
+        "activities.js",
+        "assign.js",
+        "update.js",
+        "clarifications.js",
+        "history.js",
+        "reports.js",
+        "app.js"
+      ];
+
+      function loadNext(index) {
+        if (index >= scripts.length) {
+          if (typeof initAuth === "function") initAuth();
+          return;
+        }
+        var s = document.createElement("script");
+        s.src = scripts[index];
+        s.onload = function () { loadNext(index + 1); };
+        s.onerror = function () {
+          var msg = document.getElementById("loginMsg");
+          if (msg) msg.textContent = "⚠️ Failed to load script: " + scripts[index];
+          loadNext(index + 1);
+        };
+        document.body.appendChild(s);
+      }
+
+      loadNext(0);
+    })();
+  </script>
 </body>
 </html>
