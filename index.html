@@ -31,30 +31,30 @@
   <div id="loginView" class="login-wrap">
     <div class="login-card">
       <div class="login-header">
-        <h1>📋 Standard Planner</h1>
+        <h1>&#128203; Standard Planner</h1>
         <p id="loginSubtitle">Sign in with your User ID &amp; Name or Email</p>
       </div>
 
-      <!-- USER LOGIN FORM (Default: User ID + Name or Email, No Password/PIN) -->
+      <!-- USER LOGIN FORM -->
       <form id="userLoginForm" onsubmit="event.preventDefault(); if(window.handleUserLogin) handleUserLogin(event);">
-        <label>🆔 User ID (Defined by Administrator) *</label>
+        <label>&#127380; User ID (Defined by Administrator) *</label>
         <input id="uLoginId" type="text" placeholder="e.g. EMP01" required autocomplete="off" />
 
-        <label>👤 User Name or Mail ID *</label>
+        <label>&#128100; User Name or Mail ID *</label>
         <input id="uLoginIdentifier" type="text" placeholder="Enter your Name or Email" required />
 
-        <button type="submit" class="btn-primary">🚀 User Sign In</button>
+        <button type="submit" class="btn-primary">&#128640; User Sign In</button>
       </form>
 
-      <!-- ADMINISTRATOR LOGIN FORM (Hidden until toggled) -->
+      <!-- ADMINISTRATOR LOGIN FORM -->
       <form id="adminLoginForm" class="hidden" onsubmit="event.preventDefault(); if(window.handleAdminLogin) handleAdminLogin(event);">
-        <label>🛡️ Administrator ID / Email *</label>
+        <label>&#128737;&#65039; Administrator ID / Email *</label>
         <input id="aLoginId" type="text" placeholder="administrator or admin@company.com" required />
 
-        <label>🔑 Password *</label>
+        <label>&#128273; Password *</label>
         <input id="aLoginPassword" type="password" placeholder="Enter administrator password" required />
 
-        <button type="submit" class="btn-primary">🔐 Administrator Sign In</button>
+        <button type="submit" class="btn-primary">&#128272; Administrator Sign In</button>
       </form>
 
       <p id="loginMsg" class="msg"></p>
@@ -62,11 +62,11 @@
       <!-- MODE SWITCHER BELOW LOGIN TABLE -->
       <div class="login-switcher">
         <button type="button" id="switchUserBtn" class="switch-tab active" onclick="toggleLoginTab('user')">
-          👷 User Login
+          &#128119; User Login
         </button>
         <span class="divider">|</span>
         <button type="button" id="switchAdminBtn" class="switch-tab" onclick="toggleLoginTab('admin')">
-          🛡️ Administrator Login
+          &#128737;&#65039; Administrator Login
         </button>
       </div>
     </div>
@@ -76,25 +76,20 @@
   <div id="appView" class="hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <strong>📋 Standard Planner</strong>
+        <strong>&#128203; Standard Planner</strong>
         <span id="userBadge"></span>
       </div>
       <div class="topbar-right">
-        <button id="backToAdminBtn" class="ghost hidden" onclick="returnToAdminView()">🛡️ Back to Admin Console</button>
-        <button class="ghost" onclick="logout()">🚪 Logout</button>
+        <button id="backToAdminBtn" class="ghost hidden" onclick="returnToAdminView()">&#128737;&#65039; Back to Admin Console</button>
+        <button class="ghost" onclick="logout()">&#128682; Logout</button>
       </div>
     </header>
 
     <div class="layout">
-      <!-- SIDEBAR (Populated dynamically: Admin Console vs Full User Modules) -->
       <aside id="sidebar" class="sidebar"></aside>
 
-      <!-- MAIN CONTENT PAGES -->
       <main class="content">
-        <!-- Admin-Only Organization & User Console -->
         <section id="adminConsole" class="page hidden"></section>
-
-        <!-- Full User Modules (Shown only when User is loaded) -->
         <section id="dashboard" class="page hidden"></section>
         <section id="gantt" class="page hidden"></section>
         <section id="own" class="page hidden"></section>
@@ -108,41 +103,17 @@
     </div>
   </div>
 
-  <!-- ==================== SLIDE-OVER ACTIVITY & CLARIFICATION DRAWER ==================== -->
+  <!-- ==================== SLIDE-OVER DRAWER ==================== -->
   <div id="drawerBackdrop" class="drawer-backdrop hidden" onclick="closeDrawer()"></div>
   <aside id="activityDrawer" class="drawer hidden">
     <div class="drawer-header">
       <h3 id="drawerTitle" style="margin:0;">Activity Details</h3>
-      <button type="button" class="drawer-close" onclick="closeDrawer()">✕</button>
+      <button type="button" class="drawer-close" onclick="closeDrawer()">&#10005;</button>
     </div>
     <div id="drawerBody" class="drawer-body"></div>
   </aside>
 
   <div id="toast" class="toast"></div>
-
-    <!-- ==================== STANDARD SCRIPTS IN STRICT ORDER ==================== -->
-  <script src="https://jsdelivr.net"></script>
-  <script src="config.js"></script>
-  <script>
-    // Safety fallback: initialize window.db immediately if config.js didn't create it
-    if (!window.db && typeof supabase !== "undefined") {
-      window.SUPABASE_URL = window.SUPABASE_URL || ("https://" + "fattbhfejlsjlrifnesb" + ".supabase.co");
-      window.SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "sb_publishable_qsTJfNpU2r-c0xQP7hM-0g_ao0dWY1p";
-      window.db = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
-    }
-  </script>
-  <script src="common.js"></script>
-  <script src="auth.js"></script>
-  <script src="admin.js"></script>
-  <script src="dashboard.js"></script>
-  <script src="gantt.js"></script>
-  <script src="activities.js"></script>
-  <script src="assign.js"></script>
-  <script src="update.js"></script>
-  <script src="clarifications.js"></script>
-  <script src="history.js"></script>
-  <script src="reports.js"></script>
-  <script src="app.js"></script>
 
   <script>
     function toggleLoginTab(mode) {
@@ -168,6 +139,62 @@
       }
       if (typeof setLoginMode === "function") setLoginMode(mode);
     }
+
+    (function bootPlanner() {
+      var cdnUrl = "https://" + "cdn.jsdelivr.net" + "/npm/@supabase/supabase-js@2";
+      var localFiles = [
+        "config.js",
+        "common.js",
+        "auth.js",
+        "admin.js",
+        "dashboard.js",
+        "gantt.js",
+        "activities.js",
+        "assign.js",
+        "update.js",
+        "clarifications.js",
+        "history.js",
+        "reports.js",
+        "app.js"
+      ];
+
+      function initDbFallback() {
+        if (!window.db && typeof supabase !== "undefined" && supabase.createClient) {
+          var url = window.SUPABASE_URL || ("https://" + "fattbhfejlsjlrifnesb" + ".supabase.co");
+          var key = window.SUPABASE_ANON_KEY || "sb_publishable_qsTJfNpU2r-c0xQP7hM-0g_ao0dWY1p";
+          window.db = supabase.createClient(url, key);
+        }
+      }
+
+      function loadLocal(idx) {
+        if (idx >= localFiles.length) {
+          initDbFallback();
+          if (typeof initAuth === "function") initAuth();
+          return;
+        }
+        var s = document.createElement("script");
+        s.charset = "UTF-8";
+        s.src = localFiles[idx] + "?v=5";
+        s.onload = function () {
+          if (localFiles[idx] === "config.js") initDbFallback();
+          loadLocal(idx + 1);
+        };
+        s.onerror = function () {
+          if (localFiles[idx] === "config.js") initDbFallback();
+          loadLocal(idx + 1);
+        };
+        document.body.appendChild(s);
+      }
+
+      var cdnScript = document.createElement("script");
+      cdnScript.src = cdnUrl;
+      cdnScript.onload = function () { loadLocal(0); };
+      cdnScript.onerror = function () {
+        var msg = document.getElementById("loginMsg");
+        if (msg) msg.textContent = "Failed to load Supabase SDK from CDN. Check internet connection.";
+      };
+      document.body.appendChild(cdnScript);
+    })();
   </script>
 </body>
 </html>
