@@ -13,8 +13,8 @@
     .badge-blue { background:#dbeafe; color:#1d4ed8; }
     .badge-green { background:#dcfce7; color:#15803d; }
     .badge-gray { background:#f1f5f9; color:#475569; }
-    .login-switcher { display:flex; align-items:center; justify-content:center; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid #e2e8f0; }
-    .switch-tab { flex:1; background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:9px 10px; border-radius:8px; font-weight:600; cursor:pointer; }
+    .login-switcher { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:18px; padding-top:14px; border-top:1px solid #e2e8f0; }
+    .switch-tab { flex:1; background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:10px 8px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; }
     .switch-tab.active { background:#1e3a8a; color:#ffffff; border-color:#1e3a8a; }
     .divider { color:#cbd5e1; font-weight:bold; }
     .drawer-backdrop { position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:9997; }
@@ -61,11 +61,11 @@
 
       <!-- MODE SWITCHER BELOW LOGIN TABLE -->
       <div class="login-switcher">
-        <button type="button" id="switchUserBtn" class="switch-tab active" onclick="setLoginMode('user')">
+        <button type="button" id="switchUserBtn" class="switch-tab active" onclick="toggleLoginTab('user')">
           👷 User Login
         </button>
         <span class="divider">|</span>
-        <button type="button" id="switchAdminBtn" class="switch-tab" onclick="setLoginMode('admin')">
+        <button type="button" id="switchAdminBtn" class="switch-tab" onclick="toggleLoginTab('admin')">
           🛡️ Administrator Login
         </button>
       </div>
@@ -119,6 +119,33 @@
   </aside>
 
   <div id="toast" class="toast"></div>
+
+  <!-- Inline Tab Switcher Guarantee -->
+  <script>
+    function toggleLoginTab(mode) {
+      var uForm = document.getElementById("userLoginForm");
+      var aForm = document.getElementById("adminLoginForm");
+      var uBtn = document.getElementById("switchUserBtn");
+      var aBtn = document.getElementById("switchAdminBtn");
+      var sub = document.getElementById("loginSubtitle");
+      var msg = document.getElementById("loginMsg");
+      if (msg) msg.textContent = "";
+      if (mode === "admin") {
+        uForm.classList.add("hidden");
+        aForm.classList.remove("hidden");
+        uBtn.classList.remove("active");
+        aBtn.classList.add("active");
+        if (sub) sub.textContent = "Administrator Console — Organization & User Control";
+      } else {
+        aForm.classList.add("hidden");
+        uForm.classList.remove("hidden");
+        aBtn.classList.remove("active");
+        uBtn.classList.add("active");
+        if (sub) sub.textContent = "Sign in with your User ID & Name or Email";
+      }
+      if (typeof setLoginMode === "function") setLoginMode(mode);
+    }
+  </script>
 
   <!-- ==================== SCRIPTS (STRICT LOAD ORDER) ==================== -->
   <script src="https://jsdelivr.net"></script>
