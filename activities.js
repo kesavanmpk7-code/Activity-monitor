@@ -11,7 +11,7 @@ function activityCanManage(row) {
 
 function activityCanUpdateProgress(row) {
   const role = String(currentProfile?.role || '').toLowerCase();
-  return row.assigned_to === currentUser?.id || row.created_by === currentUser?.id ||
+  return row.assigned_to === currentUser?.id ||
     ['master', 'organization_admin', 'manager'].includes(role);
 }
 
@@ -40,9 +40,9 @@ async function renderOwn() {
 
 async function newOwnActivity() {
   try {
-    const [ps, types] = await Promise.all([projectsForSelect(), activityTypesForSelect()]);
+    const types = await activityTypesForSelect();
     if (!types.length) { toast('Please ask your Organization Admin to create an active Activity Type first.'); return; }
-    el('own').innerHTML = `<h2>New Own Activity</h2>${activityForm(projectOptions(ps), 'own', '', activityTypeOptions(types))}`;
+    el('own').innerHTML = `<h2>New Own Activity</h2>${activityForm('', 'own', '', activityTypeOptions(types))}`;
   } catch (e) { toast(e.message || 'Unable to load activity form'); }
 }
 
@@ -54,7 +54,7 @@ function activityForm(projectOpts, mode, usersHtml = '', typeOpts = '') {
   return `<div class="card"><div class="formgrid">
     <div class="field"><label>Activity Title*</label><input id="f_title" maxlength="200" required></div>
     <div class="field"><label>Activity Type*</label><select id="f_type" required>${typeOpts}</select></div>
-    <div class="field"><label>Project</label><select id="f_project">${projectOpts}</select></div>
+    
     <div class="field"><label>Department</label><input id="f_dept" value="${esc(deptDefault)}" maxlength="120"></div>
     <div class="field"><label>Priority</label><select id="f_priority"><option>Critical</option><option>High</option><option selected>Medium</option><option>Low</option></select></div>
     <div class="field"><label>Planned Start</label><input id="f_start" type="datetime-local" value="${startDefault}"></div>
@@ -86,7 +86,6 @@ async function saveActivity(mode) {
     title,
     description: el('f_desc')?.value || '',
     activity_type: type,
-    project_id: el('f_project')?.value || null,
     department: el('f_dept')?.value.trim() || null,
     created_by: currentUser.id,
     assigned_by: currentUser.id,
@@ -161,13 +160,13 @@ async function editActivity(id) {
   if (error) { toast(error.message); return; }
   if (!activityCanManage(r)) { toast('Only the assigner/creator or authorized manager can edit this activity'); return; }
   try {
-    const [ps, types, us] = await Promise.all([projectsForSelect(), activityTypesForSelect(), usersForSelect()]);
+    const [types, us] = await Promise.all([activityTypesForSelect(), usersForSelect()]);
     document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
     el('assigned').classList.remove('hidden');
-    el('assignedDetail').innerHTML = `<div class="card"><h3>Edit ${esc(r.activity_id)}</h3><div class="formgrid">
+    el('assigned').innerHTML = `<div class="card"><h3>Edit ${esc(r.activity_id)}</h3><div class="formgrid">
       <div class="field"><label>Activity Title*</label><input id="e_title" value="${esc(r.title)}"></div>
       <div class="field"><label>Activity Type*</label><select id="e_type">${activityTypeOptions(types, r.activity_type)}</select></div>
-      <div class="field"><label>Project</label><select id="e_project">${projectOptions(ps, r.project_id)}</select></div>
+      
       <div class="field"><label>Assigned To</label><select id="e_assigned">${userOptions(us, r.assigned_to)}</select></div>
       <div class="field"><label>Department</label><input id="e_dept" value="${esc(r.department || '')}"></div>
       <div class="field"><label>Priority</label><select id="e_priority">${['Critical','High','Medium','Low'].map(x => `<option ${x === r.priority ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
@@ -181,7 +180,7 @@ async function editActivity(id) {
 
 async function saveActivityEdit(id) {
   const patch = { title: el('e_title').value.trim(), activity_type: el('e_type').value,
-    project_id: el('e_project').value || null, assigned_to: el('e_assigned').value,
+    assigned_to: el('e_assigned').value,
     department: el('e_dept').value.trim(), priority: el('e_priority').value,
     planned_start: el('e_start').value ? new Date(el('e_start').value).toISOString() : null,
     target_completion: el('e_target').value ? new Date(el('e_target').value).toISOString() : null,
@@ -204,4 +203,4 @@ async function deleteActivity(id) {
   toast('Activity deleted');
   const activePage = document.querySelector('.page:not(.hidden)')?.id || 'byme';
   loadPage(activePage);
-      }
+}
