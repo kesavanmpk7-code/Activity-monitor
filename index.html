@@ -32,7 +32,7 @@
     <div class="login-card">
       <div class="login-header">
         <h1>&#128203; Standard Planner</h1>
-        <p id="loginSubtitle">Sign in with your User ID &amp; Name or Email</p>
+        <p id="loginSubtitle">Sign in with your User ID, registered email and password</p>
       </div>
 
       <!-- USER LOGIN FORM -->
@@ -40,8 +40,10 @@
         <label>&#127380; User ID (Defined by Administrator) *</label>
         <input id="uLoginId" type="text" placeholder="e.g. EMP01" required autocomplete="off" />
 
-        <label>&#128100; User Name or Mail ID *</label>
-        <input id="uLoginIdentifier" type="text" placeholder="Enter your Name or Email" required />
+        <label>&#128100; Registered Email *</label>
+        <input id="uLoginIdentifier" type="email" placeholder="Enter registered email" required autocomplete="username" />
+        <label>&#128273; Password *</label>
+        <input id="uLoginPassword" type="password" placeholder="Enter your password" required autocomplete="current-password" />
 
         <button type="submit" class="btn-primary">&#128640; User Sign In</button>
       </form>
@@ -147,6 +149,9 @@
         "common.js",
         "auth.js",
         "admin.js",
+        "users.js",
+        "settings.js",
+        "security.js",
         "dashboard.js",
         "gantt.js",
         "activities.js",
