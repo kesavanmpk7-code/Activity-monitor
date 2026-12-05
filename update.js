@@ -12,6 +12,7 @@ async function openUpdate(id) {
   const isAssignee = r.assigned_to === currentUser.id;
   const isAssigner = r.assigned_by === currentUser.id || r.created_by === currentUser.id;
   const isAdmin = ["master", "organization_admin", "manager"].includes(currentProfile.role);
+  const canUpdateProgress = isAssignee || isAdmin;
 
   if (!isAssignee && !isAssigner && !isAdmin) {
     toast("â›” You are not authorized to view/update this activity");
@@ -66,8 +67,8 @@ async function openUpdate(id) {
     </div>
 
     <div class="row" style="margin-top:12px;">
-      <button class="primary" onclick="saveUpdate('${id}')">ðŸ’¾ Save Progress & Comments</button>
-      <button onclick="closeDrawerModal()">âŒ Close</button>
+      ${canUpdateProgress ? `<button class="primary" onclick="saveUpdate('${id}')">Save Progress & Comments</button>` : `<span class="muted">You can view this activity and respond to clarifications, but only the assignee can update progress.</span>`}
+      <button onclick="closeDrawerModal()">Close</button>
     </div>
 
     <hr style="margin:18px 0;border:none;border-top:1px solid #e2e8f0;">
@@ -84,14 +85,25 @@ async function openUpdate(id) {
 }
 
 async function saveUpdate(id) {
+  const { data: permissionRow, error: permissionError } = await db.from("activities")
+    .select("assigned_to").eq("id", id).single();
+  if (permissionError || !permissionRow) { toast("Activity not found or access denied"); return; }
+  const elevated = ["master", "organization_admin", "manager"].includes(String(currentProfile?.role || "").toLowerCase());
+  if (permissionRow.assigned_to !== currentUser?.id && !elevated) {
+    toast("Only the assigned employee or an authorized administrator can update progress");
+    return;
+  }
   const { data: old } = await db.from("activities").select("*").eq("id", id).single();
   const status = el("u_status").value;
   const progress = status === "Closed/Approved" ? 100 : Number(el("u_progress").value || 0);
 
+  if (!Number.isFinite(progress) || progress < 0 || progress > 100) { toast("Progress must be between 0 and 100"); return; }
+  const hours = Number(el("u_hours").value || 0);
+  if (!Number.isFinite(hours) || hours < 0) { toast("Actual hours cannot be negative"); return; }
   const patch = {
     status,
     progress,
-    actual_hours: Number(el("u_hours").value || 0),
+    actual_hours: hours,
     actual_completion: el("u_complete").value ? new Date(el("u_complete").value).toISOString() : null,
     action_taken: el("u_action").value.trim(),
     remarks: el("u_rem").value.trim(),
