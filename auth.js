@@ -22,7 +22,7 @@ function setLoginMode(mode) {
     userForm?.classList.remove("hidden");
     adminBtn?.classList.remove("active");
     userBtn?.classList.add("active");
-    if (subtitle) subtitle.textContent = "Sign in with your User ID & Name or Email";
+    if (subtitle) subtitle.textContent = "Sign in with your User ID, registered email and password";
   }
 }
 
@@ -65,65 +65,32 @@ function showLogin() {
 
 async function handleUserLogin(e) {
   if (e) e.preventDefault();
-  const loginId = (el("uLoginId")?.value || "").trim();
-  const identifier = (el("uLoginIdentifier")?.value || "").trim();
+  const loginId = (el("uLoginId")?.value || "").trim().toLowerCase();
+  const email = (el("uLoginIdentifier")?.value || "").trim().toLowerCase();
+  const password = el("uLoginPassword")?.value || "";
   const msg = el("loginMsg");
-
-  if (!loginId || !identifier) {
-    if (msg) msg.textContent = "Please enter both your User ID and Name or Email.";
+  if (!loginId || !email || !password) {
+    if (msg) msg.textContent = "Enter User ID, registered email and password.";
     return;
   }
-
-  if (msg) msg.textContent = "Verifying user credentials...";
-
+  if (!window.db) { if (msg) msg.textContent = "Database not ready. Refresh the page."; return; }
+  if (msg) msg.textContent = "Signing in...";
   try {
-    if (!window.db) {
-      if (msg) msg.textContent = "Database not ready. Refresh the page.";
+    const { data: authData, error: authError } = await db.auth.signInWithPassword({ email, password });
+    if (authError || !authData?.user) {
+      if (msg) msg.textContent = authError?.message || "Invalid email or password.";
       return;
     }
-
-    let matchedProfile = null;
-
-    const { data: rpcData, error: rpcErr } = await db.rpc("login_custom_user", {
-      p_login_id: loginId,
-      p_identifier: identifier
-    });
-
-    if (!rpcErr && rpcData) {
-      matchedProfile = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-    } else {
-      const { data: rows, error: qErr } = await db
-        .from("profiles")
-        .select("*, organizations(*)")
-        .ilike("login_id", loginId)
-        .eq("active", true);
-
-      if (qErr) {
-        if (msg) msg.textContent = "Error: " + qErr.message;
-        return;
-      }
-
-      const needle = identifier.toLowerCase();
-      matchedProfile = (rows || []).find(
-        (p) =>
-          (p.full_name || "").trim().toLowerCase() === needle ||
-          (p.email || "").trim().toLowerCase() === needle
-      );
-    }
-
-    if (!matchedProfile || !matchedProfile.active) {
-      if (msg) msg.textContent = "Invalid User ID or Name/Email, or your account is inactive.";
+    const { data: profile, error } = await db.from("profiles").select("*, organizations(*)")
+      .eq("id", authData.user.id).maybeSingle();
+    if (error || !profile || !profile.active || String(profile.login_id || "").toLowerCase() !== loginId) {
+      await db.auth.signOut();
+      if (msg) msg.textContent = "User ID does not match this active account. Contact your Administrator.";
       return;
     }
-
-    if (!matchedProfile.organization_id) {
-      if (msg) msg.textContent = "Your account is not linked to an organization. Contact your Administrator.";
-      return;
-    }
-
+    window.isAdminSession = false;
     if (msg) msg.textContent = "";
-    sessionStorage.setItem("sp_user_session", JSON.stringify(matchedProfile));
-    await enterUserWorkspace(matchedProfile);
+    await enterUserWorkspace(profile);
   } catch (err) {
     if (msg) msg.textContent = "Login error: " + (err.message || String(err));
   }
@@ -190,21 +157,9 @@ async function enterAdminConsole(authUser, isRestore = false) {
     .eq("id", authUser.id)
     .maybeSingle();
 
-  if (!prof) {
-    const newProf = {
-      id: authUser.id,
-      email: authUser.email,
-      full_name: authUser.email.split("@")[0],
-      login_id: "administrator",
-      role: "master",
-      active: true
-    };
-    const { data: inserted } = await db
-      .from("profiles")
-      .insert(newProf)
-      .select("*, organizations(*)")
-      .maybeSingle();
-    prof = inserted || newProf;
+  if (!prof || prof.active === false) {
+    toast("Administrator profile is missing or inactive. Contact the system administrator.");
+    return false;
   }
 
   if (!["master", "organization_admin"].includes(prof.role)) {
@@ -308,8 +263,6 @@ async function returnToAdminView() {
 async function logout() {
   sessionStorage.removeItem("sp_user_session");
   sessionStorage.removeItem("sp_admin_viewing_user");
-  if (window.isAdminSession) {
-    await db.auth.signOut();
-}
-showLogin();
+  if (window.db?.auth) await db.auth.signOut();
+  showLogin();
 }
