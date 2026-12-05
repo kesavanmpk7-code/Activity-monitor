@@ -27,30 +27,29 @@ function setLoginMode(mode) {
 }
 
 async function initAuth() {
-  if (!window.db) {
-    if (el("loginMsg")) el("loginMsg").textContent = "Database client not initialized. Check index.html script order.";
-    return;
-  }
+  try {
+    if (!window.db) {
+      if (el("loginMsg")) el("loginMsg").textContent = "Database client not initialized. Check index.html script order.";
+      return;
+    }
 
-  const { data } = await db.auth.getSession();
-  if (data?.session?.user) {
-    const ok = await enterAdminConsole(data.session.user, true);
-    if (ok) return;
-  }
+    const { data } = await db.auth.getSession();
+    if (data?.session?.user) {
+      const ok = await enterAdminConsole(data.session.user, true);
+      if (ok) return;
+    }
 
-  const savedUserJson = sessionStorage.getItem("sp_user_session");
-  if (savedUserJson) {
-    try {
+    const savedUserJson = sessionStorage.getItem("sp_user_session");
+    if (savedUserJson) {
       const savedProfile = JSON.parse(savedUserJson);
       if (savedProfile?.id) {
         await enterUserWorkspace(savedProfile);
         return;
       }
-    } catch (_e) {
-      sessionStorage.removeItem("sp_user_session");
     }
+  } catch (err) {
+    console.error("initAuth error:", err);
   }
-
   showLogin();
 }
 
@@ -77,48 +76,57 @@ async function handleUserLogin(e) {
 
   if (msg) msg.textContent = "Verifying user credentials...";
 
-  let matchedProfile = null;
-
-  const { data: rpcData, error: rpcErr } = await db.rpc("login_custom_user", {
-    p_login_id: loginId,
-    p_identifier: identifier
-  });
-
-  if (!rpcErr && rpcData) {
-    matchedProfile = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-  } else {
-    const { data: rows, error: qErr } = await db
-      .from("profiles")
-      .select("*, organizations(*)")
-      .ilike("login_id", loginId)
-      .eq("active", true);
-
-    if (qErr) {
-      if (msg) msg.textContent = "Error: " + qErr.message;
+  try {
+    if (!window.db) {
+      if (msg) msg.textContent = "Database not ready. Refresh the page.";
       return;
     }
 
-    const needle = identifier.toLowerCase();
-    matchedProfile = (rows || []).find(
-      (p) =>
-        (p.full_name || "").trim().toLowerCase() === needle ||
-        (p.email || "").trim().toLowerCase() === needle
-    );
-  }
+    let matchedProfile = null;
 
-  if (!matchedProfile || !matchedProfile.active) {
-    if (msg) msg.textContent = "Invalid User ID or Name/Email, or your account is inactive.";
-    return;
-  }
+    const { data: rpcData, error: rpcErr } = await db.rpc("login_custom_user", {
+      p_login_id: loginId,
+      p_identifier: identifier
+    });
 
-  if (!matchedProfile.organization_id) {
-    if (msg) msg.textContent = "Your account is not linked to an organization. Contact your Administrator.";
-    return;
-  }
+    if (!rpcErr && rpcData) {
+      matchedProfile = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+    } else {
+      const { data: rows, error: qErr } = await db
+        .from("profiles")
+        .select("*, organizations(*)")
+        .ilike("login_id", loginId)
+        .eq("active", true);
 
-  if (msg) msg.textContent = "";
-  sessionStorage.setItem("sp_user_session", JSON.stringify(matchedProfile));
-  await enterUserWorkspace(matchedProfile);
+      if (qErr) {
+        if (msg) msg.textContent = "Error: " + qErr.message;
+        return;
+      }
+
+      const needle = identifier.toLowerCase();
+      matchedProfile = (rows || []).find(
+        (p) =>
+          (p.full_name || "").trim().toLowerCase() === needle ||
+          (p.email || "").trim().toLowerCase() === needle
+      );
+    }
+
+    if (!matchedProfile || !matchedProfile.active) {
+      if (msg) msg.textContent = "Invalid User ID or Name/Email, or your account is inactive.";
+      return;
+    }
+
+    if (!matchedProfile.organization_id) {
+      if (msg) msg.textContent = "Your account is not linked to an organization. Contact your Administrator.";
+      return;
+    }
+
+    if (msg) msg.textContent = "";
+    sessionStorage.setItem("sp_user_session", JSON.stringify(matchedProfile));
+    await enterUserWorkspace(matchedProfile);
+  } catch (err) {
+    if (msg) msg.textContent = "Login error: " + (err.message || String(err));
+  }
 }
 
 async function handleAdminLogin(e) {
@@ -134,35 +142,44 @@ async function handleAdminLogin(e) {
 
   if (msg) msg.textContent = "Signing in as Administrator...";
 
-  let emailToUse = rawId;
-  if (!rawId.includes("@")) {
-    const { data: resolvedEmail, error: resErr } = await db.rpc("resolve_login_email", {
-      p_company_login_name: "",
-      p_login_id: rawId
-    });
-    if (resErr || !resolvedEmail) {
-      if (msg) msg.textContent = "Please enter your full Administrator Email address.";
+  try {
+    if (!window.db) {
+      if (msg) msg.textContent = "Database not ready. Refresh the page.";
       return;
     }
-    emailToUse = resolvedEmail;
-  }
 
-  const { data, error } = await db.auth.signInWithPassword({
-    email: emailToUse,
-    password
-  });
+    let emailToUse = rawId;
+    if (!rawId.includes("@")) {
+      const { data: resolvedEmail, error: resErr } = await db.rpc("resolve_login_email", {
+        p_company_login_name: "",
+        p_login_id: rawId
+      });
+      if (resErr || !resolvedEmail) {
+        if (msg) msg.textContent = "Please enter your full Administrator Email address.";
+        return;
+      }
+      emailToUse = resolvedEmail;
+    }
 
-  if (error || !data?.user) {
-    if (msg) msg.textContent = error?.message || "Invalid email or password.";
-    return;
-  }
+    const { data, error } = await db.auth.signInWithPassword({
+      email: emailToUse,
+      password
+    });
 
-  const ok = await enterAdminConsole(data.user, false);
-  if (!ok) {
-    await db.auth.signOut();
-    if (msg) msg.textContent = "This account does not have Administrator privileges.";
-  } else if (msg) {
-    msg.textContent = "";
+    if (error || !data?.user) {
+      if (msg) msg.textContent = error?.message || "Invalid email or password.";
+      return;
+    }
+
+    const ok = await enterAdminConsole(data.user, false);
+    if (!ok) {
+      await db.auth.signOut();
+      if (msg) msg.textContent = "This account does not have Administrator privileges.";
+    } else if (msg) {
+      msg.textContent = "";
+    }
+  } catch (err) {
+    if (msg) msg.textContent = "Admin login error: " + (err.message || String(err));
   }
 }
 
@@ -294,6 +311,6 @@ async function logout() {
   sessionStorage.removeItem("sp_admin_viewing_user");
   if (window.isAdminSession) {
     await db.auth.signOut();
-  }
-  showLogin();
+}
+showLogin();
 }
