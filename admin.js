@@ -428,4 +428,95 @@ async function adminCreateOrgUser(orgId) {
   }
   if (password.length < 6) { toast("Password must contain at least 6 characters."); return; }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid Mail ID or leave it blank."); return; }
-  const button = document.querySelector(`button[onclick="adminCreateOrgUser('${orgId}')"]
+  const button = document.querySelector(`button[onclick="adminCreateOrgUser('${orgId}')"]`);
+  if (button) { button.disabled = true; button.textContent = "Creating..."; }
+  try {
+    const { data, error } = await db.functions.invoke("create-org-user", {
+      body: { organization_id: orgId, login_id: loginId, full_name: fullName,
+        password, email: email || null, department, role: "employee" }
+    });
+    if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || "User creation failed");
+    toast(`User created: ${fullName} (${loginId})`);
+    renderAdminConsole();
+  } catch (err) {
+    toast("User creation failed: " + (err.message || String(err)));
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "Add User to Organization"; }
+  }
+}
+
+async function adminCreateActivityType(orgId) {
+  const name = (el("adm_typeName")?.value || "").trim();
+  const description = (el("adm_typeDesc")?.value || "").trim();
+  const role = String(window.adminProfile?.role || "").toLowerCase();
+  if (!orgId || orgId !== window._selectedAdminOrgId) { toast("Select the organization before creating an Activity Type."); return; }
+  if (!["master", "organization_admin"].includes(role)) { toast("Only Master / Organization Admin can create Activity Types."); return; }
+  if (!name) { toast("Activity Type Name is required."); return; }
+  const { data: duplicate, error: duplicateError } = await db.from("activity_types").select("id")
+    .eq("organization_id", orgId).ilike("name", name).limit(1);
+  if (duplicateError) { toast("Unable to check Activity Type: " + duplicateError.message); return; }
+  if (duplicate?.length) { toast("This Activity Type already exists in the selected organization."); return; }
+  const { error } = await db.from("activity_types").insert({
+    organization_id: orgId, name, description, active: true,
+    created_by: window.adminProfile?.id || currentUser?.id
+  });
+  if (error) { toast("Unable to create Activity Type: " + error.message); return; }
+  toast("Activity Type created: " + name);
+  renderAdminConsole();
+}
+
+async function adminToggleActivityType(id, active) {
+  const { error } = await db.from("activity_types").update({ active })
+    .eq("id", id).eq("organization_id", window._selectedAdminOrgId);
+  if (error) { toast("Unable to update Activity Type: " + error.message); return; }
+  toast(active ? "Activity Type activated" : "Activity Type deactivated");
+  renderAdminConsole();
+}
+
+async function adminOpenUserWorkspace(userId) {
+  const { data: userProf, error } = await db
+    .from("profiles")
+    .select("*, organizations(*)")
+    .eq("id", userId)
+    .single();
+
+  if (error || !userProf) {
+    toast("Unable to load user workspace");
+    return;
+  }
+
+  sessionStorage.setItem("sp_admin_viewing_user", JSON.stringify(userProf));
+  await enterUserWorkspace(userProf, true);
+}
+
+async function adminToggleUserStatus(userId, makeActive) {
+  const { error } = await db.from("profiles").update({ active: makeActive }).eq("id", userId);
+  if (error) { toast("Error: " + error.message); return; }
+  toast(makeActive ? "User activated" : "User deactivated");
+  renderAdminConsole();
+}
+
+async function adminDeleteOrgUser(userId, label) {
+  if (!confirm("Permanently delete user " + label + " from this organization? This cannot be undone.")) return;
+  if (!(await adminConfirmPassword("permanently delete user " + label))) return;
+
+  const { data, error } = await db
+    .from("profiles")
+    .delete()
+    .eq("id", userId)
+    .select();
+
+  if (error) {
+    toast("Cannot delete (user has linked activities): " + error.message);
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    toast("Delete blocked by database policy. Run the DELETE RLS SQL in Supabase.");
+    return;
+  }
+
+  toast("User permanently removed");
+  renderAdminConsole();
+}
