@@ -44,7 +44,7 @@ async function renderDashboard() {
     (x) =>
       x.target_completion &&
       new Date(x.target_completion) < now &&
-      !["Closed/Approved", "Completed – Awaiting Review", "Completed - Awaiting Review"].includes(x.status)
+      !["Closed/Approved", "Completed â€“ Awaiting Review", "Completed - Awaiting Review"].includes(x.status)
   );
 
   const todayList = rows.filter((x) => {
