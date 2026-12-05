@@ -71,6 +71,7 @@ async function renderAdminConsole() {
                 <th>&#128100; Full Name</th>
                 <th>&#128231; Mail ID</th>
                 <th>&#127970; Department</th>
+                <th>&#128197; Joined Date</th>
                 <th>&#128279; Linked Admin ID</th>
                 <th>&#128202; Status</th>
                 <th>&#9889; Actions</th>
@@ -84,17 +85,18 @@ async function renderAdminConsole() {
                     <td>${esc(u.full_name || "-")}</td>
                     <td>${esc(u.email || "-")}</td>
                     <td>${esc(u.department || "-")}</td>
+                    <td>${fmtShortDate(u.created_at)}</td>
                     <td><code style="font-size:0.75rem;">${esc((u.admin_id || selectedOrg.created_by || adminId || "").slice(0, 8))}...</code></td>
                     <td>${u.active ? '<span class="badge badge-green">&#128994; Active</span>' : '<span class="badge badge-red">&#128308; Inactive</span>'}</td>
                     <td>
-                      <div class="row" style="gap:6px;">
+                      <div class="row" style="gap:6px;flex-wrap:nowrap;">
                         <button type="button" class="primary" onclick="adminOpenUserWorkspace('${u.id}')">&#128640; Open User</button>
                         <button type="button" onclick="adminToggleUserStatus('${u.id}', ${!u.active})">${u.active ? "&#128683; Deactivate" : "&#9989; Activate"}</button>
-                        <button type="button" style="color:#dc2626;border-color:#fca5a5;" onclick="adminDeleteOrgUser('${u.id}', '${esc(u.full_name || u.login_id)}')">&#128465;&#65039;</button>
+                        <button type="button" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;" onclick="adminDeleteOrgUser('${u.id}', '${esc(u.full_name || u.login_id)}')">&#128465;&#65039; Delete</button>
                       </div>
                     </td>
                   </tr>
-                `).join("") || `<tr><td colspan="7">&#128237; No users added to this organization yet.</td></tr>`
+                `).join("") || `<tr><td colspan="8">&#128237; No users added to this organization yet.</td></tr>`
               }
             </tbody>
           </table>
@@ -128,6 +130,7 @@ async function renderAdminConsole() {
           <tr>
             <th>&#127970; Organization Name</th>
             <th>&#128273; Code / Slug</th>
+            <th>&#128197; Created Date</th>
             <th>&#127380; Admin ID</th>
             <th>&#128202; Status</th>
             <th>&#9889; Select / Control</th>
@@ -140,23 +143,24 @@ async function renderAdminConsole() {
               return `<tr style="${isSelected ? "background:#eff6ff;" : ""}">
                 <td><strong>${esc(o.name)}</strong></td>
                 <td><code>${esc(o.login_name)}</code></td>
+                <td>${fmtShortDate(o.created_at)}</td>
                 <td><code style="font-size:0.75rem;">${esc((o.created_by || adminId || "").slice(0, 8))}...</code></td>
                 <td>${o.active ? '<span class="badge badge-green">&#128994; Active</span>' : '<span class="badge badge-red">&#128308; Inactive</span>'}</td>
                 <td>
-                  <div class="row" style="gap:6px;">
+                  <div class="row" style="gap:6px;flex-wrap:nowrap;">
                     <button type="button" class="${isSelected ? "primary" : ""}" onclick="selectAdminOrganization('${o.id}')">
-                      ${isSelected ? "&#128194; Managing Users" : "&#128101; Manage Users"}
+                      ${isSelected ? "&#128194; Managing" : "&#128101; Users"}
                     </button>
                     <button type="button" onclick="adminToggleOrganization('${o.id}', ${!o.active})">
                       ${o.active ? "Deactivate" : "Activate"}
                     </button>
-                    <button type="button" style="color:#dc2626;border-color:#fca5a5;" onclick="adminDeleteOrganization('${o.id}', '${esc(o.name)}')" title="Delete Trial Organization">
+                    <button type="button" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;" onclick="adminDeleteOrganization('${o.id}', '${esc(o.name)}')">
                       &#128465;&#65039; Delete
                     </button>
                   </div>
                 </td>
               </tr>`;
-            }).join("") || `<tr><td colspan="5">&#128237; No organizations created yet. Create your first organization above.</td></tr>`
+            }).join("") || `<tr><td colspan="6">&#128237; No organizations created yet. Create your first organization above.</td></tr>`
           }
         </tbody>
       </table>
@@ -212,7 +216,7 @@ async function adminToggleOrganization(orgId, makeActive) {
 }
 
 async function adminDeleteOrganization(orgId, orgName) {
-  if (!confirm("Permanently delete organization \"" + orgName + "\" and all its test users and activities? This cannot be undone.")) {
+  if (!confirm("Permanently delete organization " + orgName + " and all its test users and activities?")) {
     return;
   }
 
@@ -234,7 +238,7 @@ async function adminDeleteOrganization(orgId, orgName) {
   }
 
   if (!data || data.length === 0) {
-    toast("Delete blocked by database policy. Run the DELETE RLS policy for organizations in Supabase.");
+    toast("Delete blocked by database policy. Run the DELETE RLS SQL for organizations in Supabase.");
     return;
   }
 
