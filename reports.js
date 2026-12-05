@@ -4,6 +4,7 @@ window.__activitySummaryRows = [];
 async function renderReports() {
   const host = el("reports");
   host.innerHTML = `<h2>Activity Reports & Summary</h2>
+    <div class="card"><b>Default view:</b> Only activities I created, assigned, or am assigned to are included by default. Other users' activities are excluded.</div>
     <div class="card"><div class="formgrid">
       <div class="field"><label>Activity Type</label><select id="sum_type" onchange="applyActivitySummaryFilters()"><option value="">All Types</option></select></div>
       <div class="field"><label>Status</label><select id="sum_status" onchange="applyActivitySummaryFilters()"><option value="">All Statuses</option></select></div>
@@ -15,12 +16,12 @@ async function renderReports() {
     </div><div class="row" style="margin-top:10px"><button onclick="resetActivitySummaryFilters()">Clear Filters</button><button onclick="renderReports()">Refresh</button></div></div>
     <div id="activitySummaryResults"></div>`;
   const [{ data, error }, { data: people, error: peopleError }] = await Promise.all([
-    db.from("activities").select("id,activity_id,title,activity_type,status,progress,priority,target_completion,department,assigned_to,created_by")
+    db.from("activities").select("id,activity_id,title,activity_type,status,progress,priority,target_completion,department,assigned_to,assigned_by,created_by")
       .eq("organization_id", currentProfile.organization_id).order("target_completion"),
     db.from("profiles").select("id,full_name,login_id").eq("organization_id", currentProfile.organization_id).order("full_name")
   ]);
   if (error) { el("activitySummaryResults").innerHTML = `<div class="card">${esc(error.message)}</div>`; return; }
-  window.__activitySummaryRows = data || [];
+  window.__activitySummaryRows = (data || []).filter(row => activityVisibleToCurrentUser(row));
   const types = [...new Set(window.__activitySummaryRows.map(x => x.activity_type).filter(Boolean))].sort();
   const statuses = [...new Set(window.__activitySummaryRows.map(x => x.status).filter(Boolean))].sort();
   types.forEach(x => el("sum_type").insertAdjacentHTML("beforeend", `<option value="${esc(x)}">${esc(x)}</option>`));
