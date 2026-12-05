@@ -264,10 +264,92 @@ async function adminToggleOrganization(orgId, makeActive) {
   renderAdminConsole();
 }
 
+/**
+ * Require the currently signed-in administrator to re-enter their password
+ * before destructive operations. Passwords are verified by Supabase Auth;
+ * this application never stores or compares a password locally.
+ */
+function adminConfirmPassword(actionLabel) {
+  return new Promise((resolve) => {
+    const adminProfile = window.adminProfile;
+    if (!window.isAdminSession || !adminProfile || !["master", "organization_admin"].includes(String(adminProfile.role || "").toLowerCase())) {
+      toast("An active administrator session is required for this operation.");
+      resolve(false);
+      return;
+    }
+
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.62);display:flex;align-items:center;justify-content:center;padding:16px;";
+    overlay.innerHTML = `
+      <div role="dialog" aria-modal="true" aria-labelledby="adminDeleteAuthTitle" style="background:#fff;color:#111827;width:min(420px,100%);padding:22px;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);">
+        <h3 id="adminDeleteAuthTitle" style="margin:0 0 8px;">Administrator confirmation required</h3>
+        <p style="margin:0 0 14px;color:#475569;">Enter your administrator password to ${esc(actionLabel)}. This is verified securely by Supabase.</p>
+        <form>
+          <label for="adminDeleteConfirmPassword" style="display:block;margin-bottom:6px;font-weight:600;">Administrator Password*</label>
+          <input id="adminDeleteConfirmPassword" type="password" required autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd5e1;border-radius:8px;" />
+          <p class="admin-delete-auth-error" role="alert" style="display:none;color:#b91c1c;margin:9px 0 0;"></p>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
+            <button type="button" class="admin-delete-auth-cancel">Cancel</button>
+            <button type="submit" class="primary admin-delete-auth-submit">Verify &amp; Continue</button>
+          </div>
+        </form>
+      </div>`;
+
+    const close = (result) => {
+      overlay.remove();
+      resolve(result);
+    };
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) close(false);
+    });
+    overlay.querySelector(".admin-delete-auth-cancel").addEventListener("click", () => close(false));
+    overlay.querySelector("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = overlay.querySelector("#adminDeleteConfirmPassword");
+      const errorEl = overlay.querySelector(".admin-delete-auth-error");
+      const submit = overlay.querySelector(".admin-delete-auth-submit");
+      const password = input.value;
+      if (!password) {
+        errorEl.textContent = "Administrator password is required.";
+        errorEl.style.display = "block";
+        return;
+      }
+      submit.disabled = true;
+      submit.textContent = "Verifying...";
+      errorEl.style.display = "none";
+      try {
+        const { data: sessionData, error: sessionError } = await db.auth.getUser();
+        const signedInAdmin = sessionData?.user;
+        if (sessionError || !signedInAdmin || signedInAdmin.id !== adminProfile.id || !signedInAdmin.email) {
+          throw new Error("Administrator session could not be verified. Sign in again as Administrator.");
+        }
+        const { data: verified, error: verifyError } = await db.auth.signInWithPassword({
+          email: signedInAdmin.email,
+          password
+        });
+        if (verifyError || !verified?.user || verified.user.id !== signedInAdmin.id) {
+          throw new Error("Incorrect administrator password.");
+        }
+        close(true);
+      } catch (error) {
+        errorEl.textContent = error.message || "Password verification failed.";
+        errorEl.style.display = "block";
+        input.value = "";
+        input.focus();
+        submit.disabled = false;
+        submit.textContent = "Verify & Continue";
+      }
+    });
+    document.body.appendChild(overlay);
+    overlay.querySelector("#adminDeleteConfirmPassword").focus();
+  });
+}
+
 async function adminDeleteOrganization(orgId, orgName) {
-  if (!confirm("Permanently delete organization " + orgName + " and all its test users, departments, and activities?")) {
+  if (!confirm("Permanently delete organization " + orgName + " and all its users, departments, and activities? This cannot be undone.")) {
     return;
   }
+  if (!(await adminConfirmPassword("permanently delete organization " + orgName))) return;
 
   await db.from("activity_history").delete().eq("organization_id", orgId);
   await db.from("activity_clarifications").delete().eq("organization_id", orgId);
@@ -346,94 +428,4 @@ async function adminCreateOrgUser(orgId) {
   }
   if (password.length < 6) { toast("Password must contain at least 6 characters."); return; }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid Mail ID or leave it blank."); return; }
-  const button = document.querySelector(`button[onclick="adminCreateOrgUser('${orgId}')"]`);
-  if (button) { button.disabled = true; button.textContent = "Creating..."; }
-  try {
-    const { data, error } = await db.functions.invoke("create-org-user", {
-      body: { organization_id: orgId, login_id: loginId, full_name: fullName,
-        password, email: email || null, department, role: "employee" }
-    });
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || "User creation failed");
-    toast(`User created: ${fullName} (${loginId})`);
-    renderAdminConsole();
-  } catch (err) {
-    toast("User creation failed: " + (err.message || String(err)));
-  } finally {
-    if (button) { button.disabled = false; button.textContent = "Add User to Organization"; }
-  }
-}
-
-async function adminCreateActivityType(orgId) {
-  const name = (el("adm_typeName")?.value || "").trim();
-  const description = (el("adm_typeDesc")?.value || "").trim();
-  const role = String(window.adminProfile?.role || "").toLowerCase();
-  if (!orgId || orgId !== window._selectedAdminOrgId) { toast("Select the organization before creating an Activity Type."); return; }
-  if (!["master", "organization_admin"].includes(role)) { toast("Only Master / Organization Admin can create Activity Types."); return; }
-  if (!name) { toast("Activity Type Name is required."); return; }
-  const { data: duplicate, error: duplicateError } = await db.from("activity_types").select("id")
-    .eq("organization_id", orgId).ilike("name", name).limit(1);
-  if (duplicateError) { toast("Unable to check Activity Type: " + duplicateError.message); return; }
-  if (duplicate?.length) { toast("This Activity Type already exists in the selected organization."); return; }
-  const { error } = await db.from("activity_types").insert({
-    organization_id: orgId, name, description, active: true,
-    created_by: window.adminProfile?.id || currentUser?.id
-  });
-  if (error) { toast("Unable to create Activity Type: " + error.message); return; }
-  toast("Activity Type created: " + name);
-  renderAdminConsole();
-}
-
-async function adminToggleActivityType(id, active) {
-  const { error } = await db.from("activity_types").update({ active })
-    .eq("id", id).eq("organization_id", window._selectedAdminOrgId);
-  if (error) { toast("Unable to update Activity Type: " + error.message); return; }
-  toast(active ? "Activity Type activated" : "Activity Type deactivated");
-  renderAdminConsole();
-}
-
-async function adminOpenUserWorkspace(userId) {
-  const { data: userProf, error } = await db
-    .from("profiles")
-    .select("*, organizations(*)")
-    .eq("id", userId)
-    .single();
-
-  if (error || !userProf) {
-    toast("Unable to load user workspace");
-    return;
-  }
-
-  sessionStorage.setItem("sp_admin_viewing_user", JSON.stringify(userProf));
-  await enterUserWorkspace(userProf, true);
-}
-
-async function adminToggleUserStatus(userId, makeActive) {
-  const { error } = await db.from("profiles").update({ active: makeActive }).eq("id", userId);
-  if (error) { toast("Error: " + error.message); return; }
-  toast(makeActive ? "User activated" : "User deactivated");
-  renderAdminConsole();
-}
-
-async function adminDeleteOrgUser(userId, label) {
-  if (!confirm("Remove user " + label + " from this organization?")) return;
-
-  const { data, error } = await db
-    .from("profiles")
-    .delete()
-    .eq("id", userId)
-    .select();
-
-  if (error) {
-    toast("Cannot delete (user has linked activities): " + error.message);
-    return;
-  }
-
-  if (!data || data.length === 0) {
-    toast("Delete blocked by database policy. Run the DELETE RLS SQL in Supabase.");
-    return;
-  }
-
-  toast("User permanently removed");
-  renderAdminConsole();
-}
+  const button = document.querySelector(`button[onclick="adminCreateOrgUser('${orgId}')"]
