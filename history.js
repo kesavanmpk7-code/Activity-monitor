@@ -5,6 +5,7 @@ async function renderHistory() {
     <div class="card"><div class="formgrid">
       <div class="field"><label>Search</label><input id="audit_search" placeholder="Activity ID, title, action, remarks..." oninput="filterAuditTrail()"></div>
       <div class="field"><label>Action</label><select id="audit_action" onchange="filterAuditTrail()"><option value="">All Actions</option></select></div>
+      <div class="field"><label>Changed By</label><select id="audit_user" onchange="filterAuditTrail()"><option value="">All Users</option></select></div>
       <div class="field"><label>Changed From</label><input id="audit_from" type="date" onchange="filterAuditTrail()"></div>
       <div class="field"><label>Changed To</label><input id="audit_to" type="date" onchange="filterAuditTrail()"></div>
     </div><div class="row" style="margin-top:10px"><button onclick="resetAuditFilters()">Clear Filters</button><button onclick="renderHistory()">Refresh</button></div></div>
@@ -20,6 +21,10 @@ async function renderHistory() {
   const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p.full_name || p.email || p.id]));
   window.__auditRows = (logs || []).map(x => ({ ...x, activity: activityMap[x.activity_id] || {}, changedByName: profileMap[x.changed_by] || x.changed_by }));
   const actionSelect = el('audit_action');
+  const userSelect = el('audit_user');
+  [...new Set(window.__auditRows.map(x => x.changed_by).filter(Boolean))].forEach(id => {
+    userSelect.insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(profileMap[id] || id)}</option>`);
+  });
   [...new Set(window.__auditRows.map(x => x.action).filter(Boolean))].sort().forEach(a => actionSelect.insertAdjacentHTML('beforeend', `<option value="${esc(a)}">${esc(a)}</option>`));
   filterAuditTrail();
 }
@@ -28,13 +33,14 @@ function filterAuditTrail() {
   const rows = window.__auditRows || [];
   const q = (el('audit_search')?.value || '').trim().toLowerCase();
   const action = el('audit_action')?.value || '';
+  const user = el('audit_user')?.value || '';
   const from = el('audit_from')?.value || '';
   const to = el('audit_to')?.value || '';
   const filtered = rows.filter(x => {
     const a = x.activity || {};
     const searchable = [a.activity_id, a.title, a.activity_type, x.action, x.old_value, x.new_value, x.remarks, x.changedByName].join(' ').toLowerCase();
     const day = x.changed_at ? new Date(x.changed_at).toISOString().slice(0, 10) : '';
-    return (!q || searchable.includes(q)) && (!action || x.action === action) && (!from || day >= from) && (!to || day <= to);
+    return (!q || searchable.includes(q)) && (!action || x.action === action) && (!user || x.changed_by === user) && (!from || day >= from) && (!to || day <= to);
   });
   el('auditResults').innerHTML = `<div class="card tablewrap"><div class="muted">Showing ${filtered.length} of ${rows.length} audit records (latest 1,000 loaded)</div>
     <table><thead><tr><th>Date / Time</th><th>Activity ID</th><th>Activity</th><th>Changed By</th><th>Action</th><th>Old Value</th><th>New Value</th><th>Remarks</th></tr></thead><tbody>
@@ -43,6 +49,6 @@ function filterAuditTrail() {
 }
 
 function resetAuditFilters() {
-  ['audit_search','audit_action','audit_from','audit_to'].forEach(id => { if (el(id)) el(id).value = ''; });
+  ['audit_search','audit_action','audit_user','audit_from','audit_to'].forEach(id => { if (el(id)) el(id).value = ''; });
   filterAuditTrail();
 }
