@@ -4,7 +4,7 @@ async function renderAdminConsole() {
   const container = el("adminConsole");
   if (!container) return;
 
-  container.innerHTML = `<div class="card">â³ Loading Administrator Console...</div>`;
+  container.innerHTML = `<div class="card">&#9203; Loading Administrator Console...</div>`;
 
   const adminId = window.adminProfile?.id || currentUser?.id;
 
@@ -15,7 +15,7 @@ async function renderAdminConsole() {
 
   const { data: orgs, error } = await query;
   if (error) {
-    container.innerHTML = `<div class="card">âš ï¸ Error loading organizations: ${esc(error.message)}</div>`;
+    container.innerHTML = `<div class="card">&#9888;&#65039; Error loading organizations: ${esc(error.message)}</div>`;
     return;
   }
 
@@ -35,45 +35,45 @@ async function renderAdminConsole() {
       .order("created_at", { ascending: true });
 
     if (uErr) {
-      orgUsersHtml = `<div class="card">âš ï¸ Error loading users: ${esc(uErr.message)}</div>`;
+      orgUsersHtml = `<div class="card">&#9888;&#65039; Error loading users: ${esc(uErr.message)}</div>`;
     } else {
       orgUsersHtml = `
         <div class="card" style="border-left:4px solid #1e3a8a;">
-          <h3>âž• Create User in "${esc(selectedOrg.name)}"</h3>
+          <h3>&#10133; Create User in "${esc(selectedOrg.name)}"</h3>
           <p class="muted">Users sign in with <strong>User ID</strong> + <strong>Name or Email</strong> only (no password or email verification required). Linked to Administrator ID: <code>${esc(adminId || "")}</code></p><br>
           <div class="formgrid">
             <div class="field">
-              <label>ðŸ†” User ID (Defined by Administrator)*</label>
+              <label>&#127380; User ID (Defined by Administrator)*</label>
               <input id="adm_u_loginId" placeholder="e.g. EMP01" />
             </div>
             <div class="field">
-              <label>ðŸ‘¤ Full Name*</label>
+              <label>&#128100; Full Name*</label>
               <input id="adm_u_fullName" placeholder="e.g. Karthik Raja" />
             </div>
             <div class="field">
-              <label>ðŸ“§ Mail ID (Optional if Name is given)</label>
+              <label>&#128231; Mail ID (Optional if Name is given)</label>
               <input id="adm_u_email" type="email" placeholder="e.g. karthik@company.com" />
             </div>
             <div class="field">
-              <label>ðŸ¢ Department</label>
+              <label>&#127970; Department</label>
               <input id="adm_u_dept" placeholder="e.g. Production, Quality" />
             </div>
           </div><br>
-          <button type="button" class="primary" onclick="adminCreateOrgUser('${selectedOrg.id}')">ðŸ’¾ Add User to Organization</button>
+          <button type="button" class="primary" onclick="adminCreateOrgUser('${selectedOrg.id}')">&#128190; Add User to Organization</button>
         </div>
 
         <div class="card tablewrap">
-          <h3>ðŸ‘¥ Users in ${esc(selectedOrg.name)} (${(users || []).length})</h3>
+          <h3>&#128101; Users in ${esc(selectedOrg.name)} (${(users || []).length})</h3>
           <table>
             <thead>
               <tr>
-                <th>ðŸ†” User ID</th>
-                <th>ðŸ‘¤ Full Name</th>
-                <th>ðŸ“§ Mail ID</th>
-                <th>ðŸ¢ Department</th>
-                <th>ðŸ”— Linked Admin ID</th>
-                <th>ðŸ“Š Status</th>
-                <th>âš¡ Actions</th>
+                <th>&#127380; User ID</th>
+                <th>&#128100; Full Name</th>
+                <th>&#128231; Mail ID</th>
+                <th>&#127970; Department</th>
+                <th>&#128279; Linked Admin ID</th>
+                <th>&#128202; Status</th>
+                <th>&#9889; Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -85,16 +85,16 @@ async function renderAdminConsole() {
                     <td>${esc(u.email || "-")}</td>
                     <td>${esc(u.department || "-")}</td>
                     <td><code style="font-size:0.75rem;">${esc((u.admin_id || selectedOrg.created_by || adminId || "").slice(0, 8))}...</code></td>
-                    <td>${u.active ? '<span class="badge badge-green">ðŸŸ¢ Active</span>' : '<span class="badge badge-red">ðŸ”´ Inactive</span>'}</td>
+                    <td>${u.active ? '<span class="badge badge-green">&#128994; Active</span>' : '<span class="badge badge-red">&#128308; Inactive</span>'}</td>
                     <td>
                       <div class="row" style="gap:6px;">
-                        <button type="button" class="primary" onclick="adminOpenUserWorkspace('${u.id}')">ðŸš€ Open User</button>
-                        <button type="button" onclick="adminToggleUserStatus('${u.id}', ${!u.active})">${u.active ? "ðŸš« Deactivate" : "âœ… Activate"}</button>
-                        <button type="button" style="color:#dc2626;border-color:#fca5a5;" onclick="adminDeleteOrgUser('${u.id}', '${esc(u.full_name || u.login_id)}')">ðŸ—‘ï¸</button>
+                        <button type="button" class="primary" onclick="adminOpenUserWorkspace('${u.id}')">&#128640; Open User</button>
+                        <button type="button" onclick="adminToggleUserStatus('${u.id}', ${!u.active})">${u.active ? "&#128683; Deactivate" : "&#9989; Activate"}</button>
+                        <button type="button" style="color:#dc2626;border-color:#fca5a5;" onclick="adminDeleteOrgUser('${u.id}', '${esc(u.full_name || u.login_id)}')">&#128465;&#65039;</button>
                       </div>
                     </td>
                   </tr>
-                `).join("") || `<tr><td colspan="7">ðŸ“­ No users added to this organization yet.</td></tr>`
+                `).join("") || `<tr><td colspan="7">&#128237; No users added to this organization yet.</td></tr>`
               }
             </tbody>
           </table>
@@ -104,33 +104,33 @@ async function renderAdminConsole() {
   }
 
   container.innerHTML = `
-    <h2>ðŸ›¡ï¸ Administrator Console â€” Organizations & Users</h2>
+    <h2>&#128737;&#65039; Administrator Console &mdash; Organizations &amp; Users</h2>
 
     <div class="card" style="border-left:4px solid #2563eb;">
-      <h3>ðŸ¢ Create New Organization</h3>
+      <h3>&#127970; Create New Organization</h3>
       <div class="formgrid">
         <div class="field">
-          <label>ðŸ¢ Organization / Company Name*</label>
+          <label>&#127970; Organization / Company Name*</label>
           <input id="adm_orgName" placeholder="e.g. Sri Murugan Industries" />
         </div>
         <div class="field">
-          <label>ðŸ”‘ Organization Code / Slug*</label>
+          <label>&#128273; Organization Code / Slug*</label>
           <input id="adm_orgSlug" placeholder="e.g. smi-tn" />
         </div>
       </div><br>
-      <button type="button" class="primary" onclick="adminCreateOrganization()">âž• Create Organization</button>
+      <button type="button" class="primary" onclick="adminCreateOrganization()">&#10133; Create Organization</button>
     </div>
 
     <div class="card tablewrap">
-      <h3>ðŸ“‹ My Created Organizations (${orgList.length})</h3>
+      <h3>&#128203; My Created Organizations (${orgList.length})</h3>
       <table>
         <thead>
           <tr>
-            <th>ðŸ¢ Organization Name</th>
-            <th>ðŸ”‘ Code / Slug</th>
-            <th>ðŸ†” Admin ID</th>
-            <th>ðŸ“Š Status</th>
-            <th>âš¡ Select / Control</th>
+            <th>&#127970; Organization Name</th>
+            <th>&#128273; Code / Slug</th>
+            <th>&#127380; Admin ID</th>
+            <th>&#128202; Status</th>
+            <th>&#9889; Select / Control</th>
           </tr>
         </thead>
         <tbody>
@@ -141,11 +141,11 @@ async function renderAdminConsole() {
                 <td><strong>${esc(o.name)}</strong></td>
                 <td><code>${esc(o.login_name)}</code></td>
                 <td><code style="font-size:0.75rem;">${esc((o.created_by || adminId || "").slice(0, 8))}...</code></td>
-                <td>${o.active ? '<span class="badge badge-green">ðŸŸ¢ Active</span>' : '<span class="badge badge-red">ðŸ”´ Inactive</span>'}</td>
+                <td>${o.active ? '<span class="badge badge-green">&#128994; Active</span>' : '<span class="badge badge-red">&#128308; Inactive</span>'}</td>
                 <td>
                   <div class="row" style="gap:6px;">
                     <button type="button" class="${isSelected ? "primary" : ""}" onclick="selectAdminOrganization('${o.id}')">
-                      ${isSelected ? "ðŸ“‚ Managing Users" : "ðŸ‘¥ Manage Users"}
+                      ${isSelected ? "&#128194; Managing Users" : "&#128101; Manage Users"}
                     </button>
                     <button type="button" onclick="adminToggleOrganization('${o.id}', ${!o.active})">
                       ${o.active ? "Deactivate" : "Activate"}
@@ -153,7 +153,7 @@ async function renderAdminConsole() {
                   </div>
                 </td>
               </tr>`;
-            }).join("") || `<tr><td colspan="5">ðŸ“­ No organizations created yet. Create your first organization above.</td></tr>`
+            }).join("") || `<tr><td colspan="5">&#128237; No organizations created yet. Create your first organization above.</td></tr>`
           }
         </tbody>
       </table>
@@ -174,7 +174,7 @@ async function adminCreateOrganization() {
   const adminId = window.adminProfile?.id || currentUser?.id;
 
   if (!name || !rawSlug) {
-    toast("âš ï¸ Organization Name and Code/Slug are required");
+    toast("Organization Name and Code/Slug are required");
     return;
   }
 
@@ -192,19 +192,19 @@ async function adminCreateOrganization() {
     .single();
 
   if (error) {
-    toast("âš ï¸ " + error.message);
+    toast("Error: " + error.message);
     return;
   }
 
   window._selectedAdminOrgId = data.id;
-  toast(`âœ… Organization "${name}" created`);
+  toast("Organization created: " + name);
   renderAdminConsole();
 }
 
 async function adminToggleOrganization(orgId, makeActive) {
   const { error } = await db.from("organizations").update({ active: makeActive }).eq("id", orgId);
-  if (error) { toast("âš ï¸ " + error.message); return; }
-  toast(makeActive ? "âœ… Organization activated" : "ðŸš« Organization deactivated");
+  if (error) { toast("Error: " + error.message); return; }
+  toast(makeActive ? "Organization activated" : "Organization deactivated");
   renderAdminConsole();
 }
 
@@ -216,7 +216,7 @@ async function adminCreateOrgUser(orgId) {
   const adminId = window.adminProfile?.id || currentUser?.id;
 
   if (!loginId || (!fullName && !email)) {
-    toast("âš ï¸ User ID and either Full Name or Mail ID are required");
+    toast("User ID and either Full Name or Mail ID are required");
     return;
   }
 
@@ -247,11 +247,11 @@ async function adminCreateOrgUser(orgId) {
   }
 
   if (error) {
-    toast("âš ï¸ " + error.message);
+    toast("Error: " + error.message);
     return;
   }
 
-  toast(`âœ… User "${payload.full_name}" (ID: ${loginId}) created!`);
+  toast("User created: " + payload.full_name + " (" + loginId + ")");
   renderAdminConsole();
 }
 
@@ -263,7 +263,7 @@ async function adminOpenUserWorkspace(userId) {
     .single();
 
   if (error || !userProf) {
-    toast("âš ï¸ Unable to load user workspace");
+    toast("Unable to load user workspace");
     return;
   }
 
@@ -273,15 +273,15 @@ async function adminOpenUserWorkspace(userId) {
 
 async function adminToggleUserStatus(userId, makeActive) {
   const { error } = await db.from("profiles").update({ active: makeActive }).eq("id", userId);
-  if (error) { toast("âš ï¸ " + error.message); return; }
-  toast(makeActive ? "âœ… User activated" : "ðŸš« User deactivated");
+  if (error) { toast("Error: " + error.message); return; }
+  toast(makeActive ? "User activated" : "User deactivated");
   renderAdminConsole();
 }
 
 async function adminDeleteOrgUser(userId, label) {
-  if (!confirm(`ðŸ—‘ï¸ Remove user "${label}" from this organization?`)) return;
+  if (!confirm("Remove user " + label + " from this organization?")) return;
   const { error } = await db.from("profiles").delete().eq("id", userId);
-  if (error) { toast("âš ï¸ " + error.message); return; }
-  toast("ðŸ—‘ï¸ User removed");
+  if (error) { toast("Error: " + error.message); return; }
+  toast("User removed");
   renderAdminConsole();
 }
