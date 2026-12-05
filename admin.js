@@ -1,237 +1,299 @@
-window._selectedAdminOrgId = null;
+window._adminSelectedOrg = null;
 
-async function renderAdminConsole() {
-  const [{ data: orgs, error: orgErr }, { data: allProfiles }] = await Promise.all([
-    db.from("organizations").select("*").order("created_at", { ascending: false }),
-    db.from("profiles").select("*")
-  ]);
+async function renderAdminHome() {
+  const container = el("adminContent");
+  if (!container) return;
 
-  if (orgErr) {
-    el("adminConsole").innerHTML = `<div class="card">⚠️ ${esc(orgErr.message)}</div>`;
+  const { data: orgs, error } = await db
+    .from("organizations")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    container.innerHTML = `<div class="card">âš ï¸ ${esc(error.message)}</div>`;
     return;
   }
 
-  const orgList = orgs || [];
-  const profileMap = Object.fromEntries((allProfiles || []).map((p) => [p.id, p]));
+  const myOrgs = currentProfile.role === "master"
+    ? (orgs || [])
+    : (orgs || []).filter((o) => o.id === currentProfile.organization_id || o.created_by === currentUser.id);
 
-  if (!window._selectedAdminOrgId && orgList.length > 0) {
-    window._selectedAdminOrgId = orgList[0].id;
-  }
-  const selectedOrg = orgList.find((o) => o.id === window._selectedAdminOrgId) || null;
-  const orgUsers = selectedOrg
-    ? (allProfiles || []).filter((p) => p.organization_id === selectedOrg.id)
-    : [];
-
-  el("adminConsole").innerHTML = `
-    <h2>🛡️ Administrator Console — Organizations &amp; Users</h2>
-
-    <!-- 1. CREATE ORGANIZATION -->
-    <div class="card">
-      <h3>➕ Create Organization</h3>
-      <div class="formgrid">
-        <div class="field">
-          <label>🏢 Organization Name *</label>
-          <input id="admOrgName" placeholder="e.g. Precision Manufacturing Ltd" />
-        </div>
-        <div class="field">
-          <label>🔑 Organization Code / Slug *</label>
-          <input id="admOrgCode" placeholder="e.g. precision-mfg" />
-        </div>
-      </div><br>
-      <button class="primary" onclick="adminCreateOrganization()">💾 Create Organization</button>
+  container.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+      <div>
+        <h2 style="margin:0;">ðŸ¢ Administrator â€” Organization Control</h2>
+        <p class="muted">Create organizations and assign User IDs (Name / Email login â€” no password required).</p>
+      </div>
     </div>
 
-    <!-- 2. CREATED ORGANIZATIONS & ADMINISTRATOR LIST -->
+    <!-- Create Organization Form -->
+    <div class="card" style="border-left:4px solid #1e3a8a;">
+      <h3>âž• Create New Organization</h3>
+      <div class="formgrid">
+        <div class="field">
+          <label>ðŸ¢ Organization / Company Name*</label>
+          <input id="adm_orgName" placeholder="e.g. Precision Works Pvt Ltd" />
+        </div>
+        <div class="field">
+          <label>ðŸ”‘ Company Login Slug (for User Login)*</label>
+          <input id="adm_orgSlug" placeholder="e.g. precision-works" />
+        </div>
+      </div><br>
+      <button class="primary" onclick="adminCreateOrg()">ðŸ’¾ Create Organization</button>
+    </div>
+
+    <!-- Created Organizations List -->
     <div class="card tablewrap">
-      <div class="table-toolbar">
-        <h3 style="margin:0;">🏢 Created Organizations &amp; Admin List</h3>
-        <input id="orgSearch" placeholder="🔍 Search organizations..." oninput="filterDynamicTable('orgSearch','orgTableBody')" />
-      </div>
-      <table id="orgTable">
+      <h3>ðŸ“‹ Created Organizations (${myOrgs.length})</h3>
+      <table>
         <thead>
           <tr>
-            <th onclick="sortDynamicTable('orgTable',0)">🏢 Organization</th>
-            <th onclick="sortDynamicTable('orgTable',1)">🔑 Code</th>
-            <th onclick="sortDynamicTable('orgTable',2)">🛡️ Created By Admin</th>
-            <th onclick="sortDynamicTable('orgTable',3)">👥 Users</th>
-            <th onclick="sortDynamicTable('orgTable',4)">📊 Status</th>
-            <th>⚡ Manage</th>
+            <th>ðŸ¢ Organization Name</th>
+            <th>ðŸ”‘ Company Login Slug</th>
+            <th>ðŸ“Š Status</th>
+            <th>âš¡ Manage Users & Workspace</th>
           </tr>
         </thead>
-        <tbody id="orgTableBody">
-          ${orgList.map((o) => {
-            const creator = profileMap[o.created_by];
-            const userCount = (allProfiles || []).filter((p) => p.organization_id === o.id).length;
-            const isSelected = o.id === window._selectedAdminOrgId;
-            return `<tr style="${isSelected ? "background:#eff6ff;" : ""}">
-              <td><strong>${esc(o.name)}</strong></td>
-              <td><code>${esc(o.login_name)}</code></td>
-              <td>${esc(creator?.full_name || creator?.email || "Administrator")}</td>
-              <td>${userCount}</td>
-              <td>${o.active ? "🟢 Active" : "🔴 Inactive"}</td>
-              <td>
-                <button class="${isSelected ? "primary" : ""}" onclick="selectAdminOrg('${o.id}')">👥 Manage Users</button>
-                <button onclick="adminToggleOrg('${o.id}', ${!o.active})">${o.active ? "Deactivate" : "Activate"}</button>
-              </td>
-            </tr>`;
-          }).join("") || `<tr><td colspan="6">No organizations created yet.</td></tr>`}
+        <tbody>
+          ${
+            myOrgs.map((o) => `
+              <tr>
+                <td><strong>${esc(o.name)}</strong></td>
+                <td><code>${esc(o.login_name)}</code></td>
+                <td>${o.active ? "ðŸŸ¢ Active" : "ðŸ”´ Inactive"}</td>
+                <td>
+                  <div class="row">
+                    <button class="primary" onclick="selectAdminOrg('${o.id}')">ðŸ‘¥ Manage Users</button>
+                    <button onclick="adminToggleOrg('${o.id}', ${!o.active})">${o.active ? "ðŸš« Deactivate" : "âœ… Activate"}</button>
+                  </div>
+                </td>
+              </tr>
+            `).join("") || `<tr><td colspan="4">ðŸ“­ No organizations created yet. Create one above.</td></tr>`
+          }
         </tbody>
       </table>
     </div>
 
-    <!-- 3. ORGANIZATION USER LIST & PASSWORDLESS USER CREATION (REQ 1 & 3) -->
-    ${selectedOrg ? `
-      <div class="card">
-        <h3>👥 Users in "${esc(selectedOrg.name)}" (Linked to Admin ID: ${esc(currentProfile.full_name || "Administrator")})</h3>
-        <p class="muted" style="margin-bottom:12px;">Create users with a unique <strong>User ID</strong> and <strong>Name / Mail ID</strong>. Users log in directly without passwords or email verification.</p>
-        <div class="formgrid">
-          <div class="field">
-            <label>🆔 User ID (Defined by Admin) *</label>
-            <input id="newU_loginId" placeholder="e.g. EMP101" />
-          </div>
-          <div class="field">
-            <label>👤 User Full Name *</label>
-            <input id="newU_fullName" placeholder="e.g. Karthik Raja" />
-          </div>
-          <div class="field">
-            <label>📧 Mail ID (Optional if Name entered)</label>
-            <input id="newU_email" type="email" placeholder="e.g. karthik@company.com" />
-          </div>
-          <div class="field">
-            <label>🏢 Department</label>
-            <input id="newU_dept" placeholder="e.g. Production, Quality" />
-          </div>
-        </div><br>
-        <button class="primary" onclick="adminCreateOrgUser('${selectedOrg.id}')">➕ Add User to ${esc(selectedOrg.name)}</button>
+    <!-- Selected Organization User List & Creation Panel -->
+    <div id="adminOrgUsersPanel"></div>
+  `;
+
+  if (window._adminSelectedOrg) {
+    const stillExists = myOrgs.find((o) => o.id === window._adminSelectedOrg.id);
+    if (stillExists) {
+      await selectAdminOrg(stillExists.id);
+    }
+  }
+}
+
+async function adminCreateOrg() {
+  const name = el("adm_orgName")?.value.trim();
+  const rawSlug = el("adm_orgSlug")?.value.trim();
+
+  if (!name || !rawSlug) {
+    toast("âš ï¸ Organization Name and Company Login Slug are required");
+    return;
+  }
+
+  const slug = rawSlug.toLowerCase().replace(/\s+/g, "-");
+  const { data, error } = await db
+    .from("organizations")
+    .insert({
+      name,
+      login_name: slug,
+      default_user_organization_name: name,
+      active: true,
+      created_by: currentUser.id
+    })
+    .select()
+    .single();
+
+  if (error) {
+    toast("âš ï¸ " + error.message);
+    return;
+  }
+
+  toast(`âœ… Organization "${name}" created`);
+  window._adminSelectedOrg = data;
+  await renderAdminHome();
+}
+
+async function adminToggleOrg(orgId, makeActive) {
+  const { error } = await db
+    .from("organizations")
+    .update({ active: makeActive })
+    .eq("id", orgId);
+
+  if (error) {
+    toast("âš ï¸ " + error.message);
+    return;
+  }
+  toast(makeActive ? "âœ… Organization activated" : "ðŸš« Organization deactivated");
+  await renderAdminHome();
+}
+
+async function selectAdminOrg(orgId) {
+  const panel = el("adminOrgUsersPanel");
+  if (!panel) return;
+
+  const [{ data: org }, { data: users, error }] = await Promise.all([
+    db.from("organizations").select("*").eq("id", orgId).single(),
+    db.from("profiles")
+      .select("*")
+      .eq("organization_id", orgId)
+      .order("created_at", { ascending: false })
+  ]);
+
+  if (error || !org) {
+    panel.innerHTML = `<div class="card">âš ï¸ ${esc(error?.message || "Unable to load organization users")}</div>`;
+    return;
+  }
+
+  window._adminSelectedOrg = org;
+
+  panel.innerHTML = `
+    <div class="card" style="border-left:4px solid #16a34a;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <div>
+          <h3 style="margin:0;">ðŸ‘¥ Users in ${esc(org.name)} (Company Login: <code>${esc(org.login_name)}</code>)</h3>
+          <p class="muted">Users created here are linked to your Administrator ID and log in using only <strong>User ID + Name or Email</strong>.</p>
+        </div>
       </div>
 
-      <div class="card tablewrap">
-        <div class="table-toolbar">
-          <h3 style="margin:0;">📋 Active User Directory — ${esc(selectedOrg.name)}</h3>
-          <input id="usrSearch" placeholder="🔍 Search users..." oninput="filterDynamicTable('usrSearch','usrTableBody')" />
+      <!-- Create User Inside Organization (Req 1 & 3: No password/PIN required) -->
+      <div class="formgrid">
+        <div class="field">
+          <label>ðŸ†” User ID (Defined by Admin)*</label>
+          <input id="org_u_loginId" placeholder="e.g. emp01" />
         </div>
-        <table id="usrTable">
-          <thead>
-            <tr>
-              <th onclick="sortDynamicTable('usrTable',0)">🆔 User ID</th>
-              <th onclick="sortDynamicTable('usrTable',1)">👤 User Name</th>
-              <th onclick="sortDynamicTable('usrTable',2)">📧 Mail ID</th>
-              <th onclick="sortDynamicTable('usrTable',3)">🏢 Department</th>
-              <th onclick="sortDynamicTable('usrTable',4)">📊 Status</th>
-              <th>⚡ Controls</th>
-            </tr>
-          </thead>
-          <tbody id="usrTableBody">
-            ${orgUsers.map((u) => `
+        <div class="field">
+          <label>ðŸ‘¤ Full Name*</label>
+          <input id="org_u_fullName" placeholder="e.g. Karthik Raja" />
+        </div>
+        <div class="field">
+          <label>ðŸ“§ Mail ID (Optional if Name entered)</label>
+          <input id="org_u_email" type="email" placeholder="e.g. karthik@company.com" />
+        </div>
+        <div class="field">
+          <label>ðŸ¢ Department</label>
+          <input id="org_u_dept" placeholder="e.g. Production" />
+        </div>
+        <div class="field">
+          <label>ðŸ›¡ï¸ Role</label>
+          <select id="org_u_role">
+            <option value="employee" selected>ðŸ‘· Employee</option>
+            <option value="manager">ðŸ‘” Manager</option>
+            <option value="organization_admin">ðŸ‘‘ Org Admin</option>
+          </select>
+        </div>
+      </div><br>
+      <button class="primary" onclick="adminCreateOrgUser('${org.id}')">âž• Add User to ${esc(org.name)}</button>
+    </div>
+
+    <div class="card tablewrap">
+      <h3>ðŸ“‹ Registered Users in ${esc(org.name)} (${(users || []).length})</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>ðŸ†” User ID</th>
+            <th>ðŸ‘¤ Full Name</th>
+            <th>ðŸ“§ Mail ID</th>
+            <th>ðŸ¢ Department</th>
+            <th>ðŸ›¡ï¸ Role</th>
+            <th>ðŸ“Š Status</th>
+            <th>âš¡ Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            (users || []).map((u) => `
               <tr>
-                <td><code><strong>${esc(u.login_id)}</strong></code></td>
+                <td><strong><code>${esc(u.login_id || "-")}</code></strong></td>
                 <td>${esc(u.full_name || "-")}</td>
                 <td>${esc(u.email || "-")}</td>
                 <td>${esc(u.department || "-")}</td>
-                <td>${u.active ? "🟢 Active" : "🔴 Inactive"}</td>
+                <td>${esc(u.role)}</td>
+                <td>${u.active ? "ðŸŸ¢ Active" : "ðŸ”´ Inactive"}</td>
                 <td>
-                  <button class="primary" onclick='adminImpersonateUser(${JSON.stringify(u).replace(/'/g, "&#39;")})'>👁️ Open User View</button>
-                  <button onclick="adminToggleUser('${u.id}', ${!u.active})">${u.active ? "🚫 Disable" : "✅ Enable"}</button>
-                  <button class="danger" onclick="adminDeleteUser('${u.id}', '${esc(u.full_name || u.login_id)}')">🗑️ Delete</button>
+                  <div class="row">
+                    <button class="primary" onclick="adminOpenAsUser('${u.id}', '${org.id}')">ðŸš€ Open Workspace</button>
+                    <button onclick="adminToggleOrgUser('${u.id}', ${!u.active}, '${org.id}')">${u.active ? "ðŸš« Deactivate" : "âœ… Activate"}</button>
+                  </div>
                 </td>
               </tr>
-            `).join("") || `<tr><td colspan="6">No users added to this organization yet.</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-    ` : ""}
+            `).join("") || `<tr><td colspan="7">ðŸ“­ No users added to this organization yet.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
   `;
 }
 
-function selectAdminOrg(orgId) {
-  window._selectedAdminOrgId = orgId;
-  renderAdminConsole();
-}
-
-async function adminCreateOrganization() {
-  const name = el("admOrgName").value.trim();
-  const rawCode = el("admOrgCode").value.trim();
-  if (!name || !rawCode) {
-    toast("⚠️ Organization Name and Code are required");
-    return;
-  }
-  const login_name = rawCode.toLowerCase().replace(/\s+/g, "-");
-  const { data, error } = await db.from("organizations").insert({
-    name,
-    login_name,
-    default_user_organization_name: name,
-    active: true,
-    created_by: currentUser.id
-  }).select().single();
-
-  if (error) {
-    toast("⚠️ " + error.message);
-    return;
-  }
-  window._selectedAdminOrgId = data.id;
-  toast("✅ Organization created!");
-  renderAdminConsole();
-}
-
-async function adminToggleOrg(orgId, active) {
-  const { error } = await db.from("organizations").update({ active }).eq("id", orgId);
-  if (error) toast("⚠️ " + error.message);
-  else {
-    toast(active ? "✅ Organization activated" : "🚫 Organization deactivated");
-    renderAdminConsole();
-  }
-}
-
 async function adminCreateOrgUser(orgId) {
-  const login_id = el("newU_loginId").value.trim();
-  const full_name = el("newU_fullName").value.trim();
-  const email = el("newU_email").value.trim().toLowerCase();
-  const department = el("newU_dept").value.trim();
+  const loginId = el("org_u_loginId")?.value.trim().toLowerCase().replace(/\s+/g, "");
+  const fullName = el("org_u_fullName")?.value.trim();
+  const email = el("org_u_email")?.value.trim().toLowerCase();
+  const department = el("org_u_dept")?.value.trim();
+  const role = el("org_u_role")?.value || "employee";
 
-  if (!login_id || (!full_name && !email)) {
-    toast("⚠️ User ID and either Full Name or Mail ID are required");
+  if (!loginId || (!fullName && !email)) {
+    toast("âš ï¸ User ID and either Full Name or Mail ID are required");
     return;
   }
+
+  const newProfileId = crypto.randomUUID();
+  const fallbackEmail = email || `${loginId}@${window._adminSelectedOrg?.login_name || "local"}.user`;
 
   const { error } = await db.from("profiles").insert({
+    id: newProfileId,
     organization_id: orgId,
-    login_id,
-    full_name: full_name || email.split("@")[0],
-    email: email || `${login_id.toLowerCase()}@local.planner`,
+    admin_id: currentUser.id,
+    login_id: loginId,
+    full_name: fullName || email,
+    email: fallbackEmail,
     department,
-    role: "employee",
+    role,
     active: true
   });
 
   if (error) {
-    toast("⚠️ " + error.message);
+    toast("âš ï¸ " + error.message);
     return;
   }
-  toast(`✅ User [${login_id}] created!`);
-  renderAdminConsole();
+
+  toast(`âœ… User "${fullName || email}" (ID: ${loginId}) added`);
+  await selectAdminOrg(orgId);
 }
 
-async function adminToggleUser(userId, active) {
-  const { error } = await db.from("profiles").update({ active }).eq("id", userId);
-  if (error) toast("⚠️ " + error.message);
-  else {
-    toast(active ? "✅ User enabled" : "🚫 User disabled");
-    renderAdminConsole();
+async function adminToggleOrgUser(userId, makeActive, orgId) {
+  const { error } = await db
+    .from("profiles")
+    .update({ active: makeActive })
+    .eq("id", userId);
+
+  if (error) {
+    toast("âš ï¸ " + error.message);
+    return;
   }
+  toast(makeActive ? "âœ… User activated" : "ðŸš« User deactivated");
+  await selectAdminOrg(orgId);
 }
 
-async function adminDeleteUser(userId, label) {
-  if (!confirm(`Delete user "${label}"?`)) return;
-  const { error } = await db.from("profiles").delete().eq("id", userId);
-  if (error) toast("⚠️ " + error.message);
-  else {
-    toast("🗑️ User deleted");
-    renderAdminConsole();
+async function adminOpenAsUser(userId, orgId) {
+  const [{ data: u }, { data: org }] = await Promise.all([
+    db.from("profiles").select("*").eq("id", userId).single(),
+    db.from("organizations").select("*").eq("id", orgId).single()
+  ]);
+
+  if (!u || !org) {
+    toast("âš ï¸ Unable to open user workspace");
+    return;
   }
-}
 
-async function adminImpersonateUser(userProfile) {
-  sessionStorage.setItem("planner_user_session", JSON.stringify(userProfile));
-  sessionStorage.setItem("planner_admin_impersonating", "1");
-  await loadUserWorkspace(userProfile, true);
+  u.organizations = org;
+  u.admin_id = u.admin_id || currentUser.id;
+  sessionStorage.setItem("sp_user_session", JSON.stringify(u));
+  sessionStorage.setItem("admin_impersonating", "1");
+
+  await enterUserWorkspace(u);
 }
