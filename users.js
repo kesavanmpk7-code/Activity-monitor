@@ -25,11 +25,11 @@ async function renderUsers() {
   const createUserForm = canAdmin
     ? `<div class="card">
         <h3>âž• Add User to ${esc(org?.name || "")}</h3>
-        <p class="muted">Users log in using their <strong>User ID</strong> + <strong>Full Name or Email</strong> (no password or email verification required).</p><br>
+        <p class="muted">Users sign in with their registered email and temporary password. A secure password-reset process should be configured before production use.</p><br>
         <div class="formgrid">
           <div class="field"><label>ðŸ†” User ID (Defined by Admin)*</label><input id="u_loginId" placeholder="e.g. EMP01 or ravi01"></div>
           <div class="field"><label>ðŸ‘¤ Full Name*</label><input id="u_fullName" placeholder="e.g. Ravi Kumar"></div>
-          <div class="field"><label>ðŸ“§ Email ID (Optional)</label><input id="u_email" type="email" placeholder="e.g. ravi@company.com"></div>
+          <div class="field"><label>ðŸ“§ Email ID*</label><input id="u_email" type="email" placeholder="e.g. ravi@company.com"></div>
           <div class="field"><label>ðŸ¢ Department</label><input id="u_dept" placeholder="e.g. Production, Quality"></div>
           <div class="field"><label>ðŸ›¡ï¸ Role</label>
             <select id="u_role">
@@ -100,53 +100,30 @@ async function renderUsers() {
 }
 
 async function createOrgUser() {
-  if (!["master", "organization_admin"].includes(currentProfile.role)) {
-    toast("â›” Only Administrator can create users");
-    return;
+  if (!["master", "organization_admin"].includes(String(currentProfile?.role || "").toLowerCase())) {
+    toast("Only an authorized administrator can create users"); return;
   }
-  if (!currentProfile?.organization_id) {
-    toast("âš ï¸ Select an organization first");
-    return;
+  if (!currentProfile?.organization_id) { toast("Organization context is missing"); return; }
+  const loginId = (el("u_loginId")?.value || "").trim().toLowerCase().replace(/\s+/g, "");
+  const fullName = (el("u_fullName")?.value || "").trim();
+  const email = (el("u_email")?.value || "").trim().toLowerCase();
+  const department = (el("u_dept")?.value || "").trim();
+  const role = el("u_role")?.value || "employee";
+  if (!loginId || !fullName || !email) {
+    toast("User ID, Full Name and Email are required to create a secure login"); return;
   }
-
-  const loginId = el("u_loginId").value.trim().toLowerCase().replace(/\s+/g, "");
-  const fullName = el("u_fullName").value.trim();
-  const email = el("u_email").value.trim().toLowerCase();
-  const department = el("u_dept").value.trim();
-  const role = el("u_role").value;
-
-  if (!loginId || !fullName) {
-    toast("âš ï¸ User ID and Full Name are required");
-    return;
-  }
-
-  const { data: org } = await db
-    .from("organizations")
-    .select("created_by")
-    .eq("id", currentProfile.organization_id)
-    .single();
-
-  const linkedAdminId = org?.created_by || currentUser.id;
-
-  const { error } = await db.from("profiles").insert({
-    id: crypto.randomUUID(),
-    organization_id: currentProfile.organization_id,
-    admin_id: linkedAdminId,
-    login_id: loginId,
-    full_name: fullName,
-    email: email || null,
-    department,
-    role,
-    active: true
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid email address"); return; }
+  if (!["employee", "manager", "organization_admin"].includes(role)) { toast("Invalid role"); return; }
+  const { data, error } = await db.functions.invoke("create-org-user", {
+    body: { organization_id: currentProfile.organization_id, login_id: loginId,
+      full_name: fullName, email, department, role }
   });
-
-  if (error) {
-    toast("âš ï¸ " + error.message);
-    return;
-  }
-
-  toast(`âœ… User "${fullName}" (ID: ${loginId}) created!`);
-  renderUsers();
+  if (error) { toast("User creation failed: " + error.message); return; }
+  if (!data?.success) { toast(data?.error || "User creation failed"); return; }
+  const temp = data.temporary_password || "";
+  alert(`User created successfully.\n\nLogin email: ${email}\nTemporary password: ${temp}\n\nShare this password securely. Configure a password-change/reset workflow before production rollout.`);
+  toast("User account created");
+  await renderUsers();
 }
 
 async function changeOrgRole(id, role) {
