@@ -1,17 +1,13 @@
 async function renderAssign() {
   if (!currentProfile?.organization_id) {
-    el("assign").innerHTML = `<h2>&#128228; Assign Work</h2><div class="card"><p class="muted">Please select an organization first.</p></div>`;
+    el("assign").innerHTML = `<h2>&#128228; Assign Work</h2><div class="card"><p class="muted">&#9888;&#65039; Please select an organization first.</p></div>`;
     return;
   }
-  const [us, types, depts] = await Promise.all([
-    usersForSelect(),
-    activityTypesForSelect(),
-    typeof departmentsForSelect === "function" ? departmentsForSelect() : Promise.resolve([])
-  ]);
-  el("assign").innerHTML = `<h2>&#128228; Assign Work to Team Member</h2>
+  const [types, depts] = await Promise.all([activityTypesForSelect(), departmentsForSelect()]);
+  el("assign").innerHTML = `<h2>&#128228; Assign Work by Department</h2>
     ${activityForm(
       "assign",
-      `<div class="field"><label>&#128100; Assign To*</label><select id="f_assigned">${userOptions(us)}</select></div>`,
+      "",
       activityTypeOptions(types),
       types.length > 0,
       depts
@@ -19,11 +15,17 @@ async function renderAssign() {
 }
 
 async function renderAssigned() {
-  el("assigned").innerHTML = `<h2>&#128229; Assigned to Me</h2><div id="assignedList"></div>`;
+  el("assigned").innerHTML = `<h2>&#128229; Assigned to Me / My Department</h2><div id="assignedList"></div>`;
+  const myDept = (currentProfile?.department || "").trim();
+  const filterOr = myDept
+    ? `assigned_to.eq.${currentUser.id},department.eq.${myDept}`
+    : `assigned_to.eq.${currentUser.id}`;
+
   const [{ data, error }, clarMap, profs] = await Promise.all([
     db.from("activities")
       .select("*")
-      .eq("assigned_to", currentUser.id)
+      .eq("organization_id", currentProfile.organization_id)
+      .or(filterOr)
       .order("target_completion", { ascending: true }),
     fetchClarificationCounts(),
     usersForSelect()
@@ -42,8 +44,8 @@ async function renderByMe() {
   const [{ data, error }, clarMap, profs] = await Promise.all([
     db.from("activities")
       .select("*")
+      .eq("organization_id", currentProfile.organization_id)
       .eq("assigned_by", currentUser.id)
-      .neq("assigned_to", currentUser.id)
       .order("created_at", { ascending: false }),
     fetchClarificationCounts(),
     usersForSelect()
