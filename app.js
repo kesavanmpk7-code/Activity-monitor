@@ -1,33 +1,24 @@
 async function loadPage(page) {
-  // Hide all page sections and show the requested one
+  window.currentPage = page;
   document.querySelectorAll(".page").forEach((p) => p.classList.add("hidden"));
   const target = el(page);
-  if (target) {
-    target.classList.remove("hidden");
-  }
+  if (target) target.classList.remove("hidden");
 
-  // Highlight the active navigation item in the sidebar
   document.querySelectorAll(".nav").forEach((btn) => {
-    const isMatch =
-      btn.dataset.page === page ||
-      (btn.getAttribute("onclick") || "").includes(`'${page}'`) ||
-      (btn.getAttribute("onclick") || "").includes(`"${page}"`);
-    btn.classList.toggle("active", isMatch);
+    btn.classList.toggle("active", btn.dataset.page === page);
   });
 
-  // Route to the corresponding render function from the module scripts
   const routes = {
+    adminConsole: typeof renderAdminConsole === "function" ? renderAdminConsole : null,
     dashboard: typeof renderDashboard === "function" ? renderDashboard : null,
+    gantt: typeof renderGantt === "function" ? renderGantt : null,
     own: typeof renderOwn === "function" ? renderOwn : null,
     assign: typeof renderAssign === "function" ? renderAssign : null,
     assigned: typeof renderAssigned === "function" ? renderAssigned : null,
     byme: typeof renderByMe === "function" ? renderByMe : null,
     clarifications: typeof renderClarifications === "function" ? renderClarifications : null,
     history: typeof renderHistory === "function" ? renderHistory : null,
-    reports: typeof renderReports === "function" ? renderReports : null,
-    users: typeof renderUsers === "function" ? renderUsers : null,
-    security: typeof renderSecurity === "function" ? renderSecurity : null,
-    settings: typeof renderSettings === "function" ? renderSettings : null
+    reports: typeof renderReports === "function" ? renderReports : null
   };
 
   const handler = routes[page];
@@ -35,60 +26,22 @@ async function loadPage(page) {
     try {
       await handler();
     } catch (err) {
-      console.error(`Error loading page "${page}":`, err);
-      if (target) {
-        target.innerHTML = `<div class="card">⚠️ ${esc(err.message || "Failed to load section")}</div>`;
-      }
+      console.error(err);
+      if (target) target.innerHTML = `<div class="card">⚠️ ${esc(err.message)}</div>`;
     }
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Bind sidebar navigation buttons (supports both data-page attributes and inline onclick)
-  document.querySelectorAll(".nav[data-page]").forEach((btn) => {
-    btn.addEventListener("click", () => loadPage(btn.dataset.page));
+  el("userLoginForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    loginUser();
   });
 
-  // Bind login form / button if not handled inline
-  const loginForm = el("loginForm");
-  if (loginForm) {
-    loginForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (typeof login === "function") login();
-    });
-  }
-
-  const loginBtn = el("loginBtn");
-  if (loginBtn && !loginBtn.getAttribute("onclick")) {
-    loginBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      if (typeof login === "function") login();
-    });
-  }
-
-  // Allow pressing Enter inside login inputs to trigger login()
-  ["loginCompany", "loginId", "loginPassword"].forEach((id) => {
-    const input = el(id);
-    if (input) {
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          if (typeof login === "function") login();
-        }
-      });
-    }
+  el("adminLoginForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    loginAdmin();
   });
 
-  // Bind logout button if not handled inline
-  const logoutBtn = el("logoutBtn");
-  if (logoutBtn && !logoutBtn.getAttribute("onclick")) {
-    logoutBtn.addEventListener("click", () => {
-      if (typeof logout === "function") logout();
-    });
-  }
-
-  // Start authentication check from auth.js
-  if (typeof initAuth === "function") {
-    initAuth();
-  }
+  initAuth();
 });
