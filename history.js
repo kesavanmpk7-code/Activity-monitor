@@ -2,6 +2,7 @@
 async function renderHistory() {
   const host = el('history');
   host.innerHTML = `<h2>Activity History / Audit Trail</h2>
+    <div class="card"><b>Default view:</b> Only activities you created, assigned, or are assigned to are shown. Other users' activities are excluded.</div>
     <div class="card"><div class="formgrid">
       <div class="field"><label>Search</label><input id="audit_search" placeholder="Activity ID, title, action, remarks..." oninput="filterAuditTrail()"></div>
       <div class="field"><label>Action</label><select id="audit_action" onchange="filterAuditTrail()"><option value="">All Actions</option></select></div>
@@ -13,13 +14,15 @@ async function renderHistory() {
 
   const [{ data: logs, error }, { data: activities }, { data: profiles }] = await Promise.all([
     db.from('activity_history').select('*').eq('organization_id', currentProfile.organization_id).order('changed_at', { ascending: false }).limit(1000),
-    db.from('activities').select('id,activity_id,title,activity_type').eq('organization_id', currentProfile.organization_id),
+    db.from('activities').select('id,activity_id,title,activity_type,created_by,assigned_by,assigned_to,department').eq('organization_id', currentProfile.organization_id),
     db.from('profiles').select('id,full_name,email').eq('organization_id', currentProfile.organization_id)
   ]);
   if (error) { el('auditResults').innerHTML = `<div class="card">${esc(error.message)}</div>`; return; }
   const activityMap = Object.fromEntries((activities || []).map(a => [a.id, a]));
+  const visibleActivityIds = new Set((activities || []).filter(a => activityVisibleToCurrentUser(a)).map(a => a.id));
   const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p.full_name || p.email || p.id]));
-  window.__auditRows = (logs || []).map(x => ({ ...x, activity: activityMap[x.activity_id] || {}, changedByName: profileMap[x.changed_by] || x.changed_by }));
+  window.__auditRows = (logs || []).filter(x => visibleActivityIds.has(x.activity_id) || (!activityMap[x.activity_id] && x.changed_by === currentUser.id))
+    .map(x => ({ ...x, activity: activityMap[x.activity_id] || {}, changedByName: profileMap[x.changed_by] || x.changed_by }));
   const actionSelect = el('audit_action');
   const userSelect = el('audit_user');
   [...new Set(window.__auditRows.map(x => x.changed_by).filter(Boolean))].forEach(id => {
