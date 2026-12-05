@@ -309,3 +309,4 @@ async function deleteActivity(id) {
   toast("ðŸ—‘ï¸ Activity deleted");
   loadPage(window.currentPage || "byme");
 }
+
