@@ -11,8 +11,8 @@ async function renderSecurity() {
     secEl.innerHTML = `
       <h2>ðŸ›¡ï¸ Account & Security</h2>
       <div class="card">
-        <h3>ðŸ‘¤ Passwordless Workspace Access</h3>
-        <p class="muted">Your account is configured for quick workspace login using your <b>Company Login Name</b>, <b>User ID</b>, and <b>Name / Email</b> (no password or PIN required).</p>
+        <h3>ðŸ‘¤ Employee Sign-in</h3>
+        <p class="muted">Sign in using your <b>Company ID</b>, <b>User ID</b>, and <b>Password</b>. An email address is optional during account creation and is not required at sign-in.</p>
         <p class="small" style="margin-top:8px;">If you need your User ID or access updated, please contact your Organization Administrator.</p>
       </div>`;
     return;
