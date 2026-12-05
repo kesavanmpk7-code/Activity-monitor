@@ -1,303 +1,120 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Standard Planner</title>
-<style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: #f1f5f9;
-  color: #1e293b;
-  line-height: 1.5;
-}
-.hidden { display: none !important; }
-
-/* Login Screen */
-.login-wrap {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
-}
-.login-card {
-  background: #ffffff;
-  padding: 32px 24px;
-  border-radius: 12px;
-  width: 100%;
-  max-width: 400px;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
-}
-.login-card h1 { font-size: 1.6rem; color: #0f172a; margin-bottom: 4px; }
-.login-card p { color: #64748b; font-size: 0.9rem; margin-bottom: 20px; }
-.login-card input {
-  width: 100%;
-  padding: 11px 12px;
-  margin-bottom: 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 0.95rem;
-}
-.login-card button {
-  width: 100%;
-  padding: 12px;
-  background: #2563eb;
-  color: #ffffff;
-  border: none;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.login-card button:hover { background: #1d4ed8; }
-.msg { color: #dc2626; font-size: 0.875rem; margin-top: 12px; }
-
-/* Topbar & Layout */
-.topbar {
-  background: #0f172a;
-  color: #ffffff;
-  padding: 14px 20px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-#userBadge {
-  font-size: 0.82rem;
-  background: #1e293b;
-  padding: 4px 10px;
-  border-radius: 999px;
-  margin-left: 8px;
-  color: #93c5fd;
-}
-.layout { display: flex; min-height: calc(100vh - 54px); }
-.sidebar {
-  width: 240px;
-  background: #ffffff;
-  border-right: 1px solid #e2e8f0;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.nav {
-  text-align: left;
-  padding: 10px 12px;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  color: #334155;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-.nav:hover { background: #f1f5f9; }
-.nav.active { background: #eff6ff; color: #2563eb; font-weight: 600; }
-
-.content { flex: 1; padding: 20px; overflow-x: hidden; }
-h2 { font-size: 1.4rem; margin-bottom: 16px; color: #0f172a; }
-h3 { font-size: 1.1rem; margin-bottom: 12px; color: #1e293b; }
-
-/* Cards, Grids & KPIs */
-.card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 16px;
-  margin-bottom: 16px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.kpi { font-size: 1.8rem; font-weight: 700; color: #0f172a; margin-top: 4px; }
-.kpi.danger { color: #dc2626; }
-.kpi.warning { color: #d97706; }
-.muted { color: #64748b; font-size: 0.85rem; }
-.small { color: #64748b; font-size: 0.8rem; }
-.row { display: flex; flex-wrap: wrap; gap: 8px; }
-
-/* Forms & Buttons */
-.formgrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-.field { display: flex; flex-direction: column; gap: 4px; }
-.field.full { grid-column: 1 / -1; }
-label { font-size: 0.85rem; font-weight: 600; color: #475569; }
-input, select, textarea {
-  padding: 9px 11px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 0.9rem;
-  font-family: inherit;
-  width: 100%;
-}
-textarea { min-height: 80px; resize: vertical; }
-
-button {
-  padding: 8px 14px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #1e293b;
-  border-radius: 6px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-button.primary { background: #2563eb; color: #ffffff; border-color: #2563eb; }
-button.primary:hover { background: #1d4ed8; }
-button.ghost { background: transparent; color: #ffffff; border-color: #475569; }
-
-/* Color-Coded Badges */
-.badge {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.badge-red { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
-.badge-yellow { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
-.badge-orange { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
-.badge-blue { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
-.badge-green { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
-.badge-gray { background: #e2e8f0; color: #334155; }
-
-/* Tables & Clarifications */
-.tablewrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
-th { background: #f8fafc; font-weight: 600; color: #475569; white-space: nowrap; }
-
-.question, .answer {
-  padding: 10px 12px;
-  border-radius: 8px;
-  margin-bottom: 10px;
-}
-.question { background: #fef3c7; border-left: 4px solid #f59e0b; }
-.answer { background: #dcfce7; border-left: 4px solid #22c55e; }
-
-.toast {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  background: #0f172a;
-  color: #ffffff;
-  padding: 12px 18px;
-  border-radius: 8px;
-  display: none;
-  z-index: 9999;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
-}
-
-/* Mobile Responsive Layout */
-@media (max-width: 768px) {
-  .layout { flex-direction: column; }
-  .sidebar {
-    width: 100%;
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: none;
-    border-bottom: 1px solid #e2e8f0;
-    padding: 8px;
-  }
-  .nav { white-space: nowrap; padding: 8px 12px; }
-  .content { padding: 12px; }
-}
-</style>
-<script>
-document.write('<scr'+'ipt src="https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></scr'+'ipt>');
-</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Standard Planner — Activity & Gantt Tracker</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<div id="loginView" class="login-wrap">
-  <div class="login-card">
-    <h1>📋 Standard Planner</h1>
-    <p>🔐 Secure activity and task management</p>
-    <input id="loginCompany" placeholder="🏢 Company login name">
-    <input id="loginId" placeholder="👤 User ID">
-    <input id="loginPassword" type="password" placeholder="🔑 Password">
-    <button class="primary" onclick="login()">🚀 Sign in</button>
-    <div id="loginMsg" class="msg"></div>
+
+  <!-- ==================== LOGIN VIEW ==================== -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="login-header">
+        <h1>📋 Standard Planner</h1>
+        <p id="loginSubtitle">Sign in with your User ID &amp; Name or Email</p>
+      </div>
+
+      <!-- USER LOGIN FORM (Default: User ID + Name or Email, No Password/PIN) -->
+      <form id="userLoginForm">
+        <label>🆔 User ID (Defined by Administrator) *</label>
+        <input id="uLoginId" type="text" placeholder="e.g. EMP01" required autocomplete="off" />
+
+        <label>👤 User Name or Mail ID *</label>
+        <input id="uLoginIdentifier" type="text" placeholder="Enter your Name or Email" required />
+
+        <button type="submit" class="btn-primary">🚀 User Sign In</button>
+      </form>
+
+      <!-- ADMINISTRATOR LOGIN FORM (Hidden until toggled) -->
+      <form id="adminLoginForm" class="hidden">
+        <label>🛡️ Administrator ID / Email *</label>
+        <input id="aLoginId" type="text" placeholder="administrator or admin@company.com" required />
+
+        <label>🔑 Password *</label>
+        <input id="aLoginPassword" type="password" placeholder="Enter administrator password" required />
+
+        <button type="submit" class="btn-primary">🔐 Administrator Sign In</button>
+      </form>
+
+      <p id="loginMsg" class="msg"></p>
+
+      <!-- MODE SWITCHER BELOW LOGIN TABLE -->
+      <div class="login-switcher">
+        <button type="button" id="switchUserBtn" class="switch-tab active" onclick="setLoginMode('user')">
+          👷 User Login
+        </button>
+        <span class="divider">|</span>
+        <button type="button" id="switchAdminBtn" class="switch-tab" onclick="setLoginMode('admin')">
+          🛡️ Administrator Login
+        </button>
+      </div>
+    </div>
   </div>
-</div>
 
-<div id="appView" class="app hidden">
-<header class="topbar">
-  <div><b>📋 Standard Planner</b> <span id="userBadge"></span></div>
-  <button class="ghost" onclick="logout()">🚪 Logout</button>
-</header>
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <strong>📋 Standard Planner</strong>
+        <span id="userBadge"></span>
+      </div>
+      <div class="topbar-right">
+        <button id="backToAdminBtn" class="ghost hidden" onclick="returnToAdminView()">🛡️ Back to Admin Console</button>
+        <button class="ghost" onclick="logout()">🚪 Logout</button>
+      </div>
+    </header>
 
-<div class="layout">
-<aside class="sidebar">
-  <button class="nav active" data-page="dashboard">📊 Dashboard</button>
-  <button class="nav" data-page="own">📝 My Own Activities</button>
-  <button class="nav" data-page="assign">📤 Assign Work</button>
-  <button class="nav" data-page="assigned">📥 Assigned to Me</button>
-  <button class="nav" data-page="byme">📋 Assigned by Me</button>
-  <button class="nav" data-page="clarifications">💬 Clarifications</button>
-  <button class="nav" data-page="history">🕒 Activity History</button>
-  <button class="nav" data-page="reports">📈 Summary Report</button>
-  <button class="nav orgadmin" data-page="users">👥 User Management</button>
-  <button class="nav manager" data-page="security">🔒 Password & Security</button>
-  <button class="nav manager" data-page="settings">⚙️ Master Settings</button>
-</aside>
+    <div class="layout">
+      <!-- SIDEBAR (Populated dynamically: Admin Console vs Full User Modules) -->
+      <aside id="sidebar" class="sidebar"></aside>
 
-<main class="content">
-<section id="dashboard" class="page"></section>
-<section id="own" class="page hidden"></section>
-<section id="assign" class="page hidden"></section>
-<section id="assigned" class="page hidden"></section>
-<section id="byme" class="page hidden"></section>
-<section id="clarifications" class="page hidden"></section>
-<section id="history" class="page hidden"></section>
-<section id="reports" class="page hidden"></section>
-<section id="users" class="page hidden manager"></section>
-<section id="security" class="page hidden manager"></section>
-<section id="settings" class="page hidden manager"></section>
-</main>
-</div>
-</div>
+      <!-- MAIN CONTENT PAGES -->
+      <main class="content">
+        <!-- Admin-Only Organization & User Console -->
+        <section id="adminConsole" class="page hidden"></section>
 
-<div id="toast" class="toast"></div>
-<script src="config.js"></script>
-<script src="common.js"></script>
-<script src="auth.js"></script>
-<script src="dashboard.js"></script>
-<script src="activities.js"></script>
-<script src="assign.js"></script>
-<script src="update.js"></script>
-<script src="clarifications.js"></script>
-<script src="history.js"></script>
-<script src="reports.js"></script>
-<script src="users.js"></script>
-<script src="security.js"></script>
-<script src="settings.js"></script>
-<script src="app.js"></script>
-<script>
-window.addEventListener("load", () => {
-  if (!window.db && window.supabase && window.SUPABASE_URL && window.SUPABASE_ANON_KEY) {
-    window.db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
-  }
-  if (!window.db) {
-    const m = document.getElementById("loginMsg");
-    if (m) m.textContent = "⚠️ Database config missing: check config.js URL and anon key.";
-  } else if (typeof initAuth === "function" && !window.currentUser) {
-    initAuth();
-  }
-});
-</script>
+        <!-- Full User Modules (Shown only when User is loaded) -->
+        <section id="dashboard" class="page hidden"></section>
+        <section id="gantt" class="page hidden"></section>
+        <section id="own" class="page hidden"></section>
+        <section id="assign" class="page hidden"></section>
+        <section id="assigned" class="page hidden"></section>
+        <section id="byme" class="page hidden"></section>
+        <section id="clarifications" class="page hidden"></section>
+        <section id="history" class="page hidden"></section>
+        <section id="reports" class="page hidden"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE-OVER ACTIVITY & CLARIFICATION DRAWER ==================== -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden" onclick="closeDrawer()"></div>
+  <aside id="activityDrawer" class="drawer hidden">
+    <div class="drawer-header">
+      <h3 id="drawerTitle">Activity Details</h3>
+      <button type="button" class="drawer-close" onclick="closeDrawer()">✕</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- ==================== SCRIPTS (STRICT LOAD ORDER) ==================== -->
+  <script src="https://jsdelivr.net"></script>
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <script src="auth.js"></script>
+  <script src="admin.js"></script>
+  <script src="dashboard.js"></script>
+  <script src="gantt.js"></script>
+  <script src="activities.js"></script>
+  <script src="assign.js"></script>
+  <script src="update.js"></script>
+  <script src="clarifications.js"></script>
+  <script src="history.js"></script>
+  <script src="reports.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
-
