@@ -27,14 +27,17 @@ function setLoginMode(mode) {
 }
 
 async function initAuth() {
-  // 1. Check if an Administrator session is active via Supabase Auth
+  if (!window.db) {
+    if (el("loginMsg")) el("loginMsg").textContent = "⚠️ Database client not initialized. Check index.html script order.";
+    return;
+  }
+
   const { data } = await db.auth.getSession();
   if (data?.session?.user) {
     const ok = await enterAdminConsole(data.session.user, true);
     if (ok) return;
   }
 
-  // 2. Check if a Passwordless User session is stored in sessionStorage
   const savedUserJson = sessionStorage.getItem("sp_user_session");
   if (savedUserJson) {
     try {
@@ -75,7 +78,6 @@ async function handleUserLogin(e) {
 
   if (msg) msg.textContent = "⏳ Verifying user credentials...";
 
-  // Try custom RPC first if deployed, otherwise query profiles directly
   let matchedProfile = null;
 
   const { data: rpcData, error: rpcErr } = await db.rpc("login_custom_user", {
@@ -86,7 +88,6 @@ async function handleUserLogin(e) {
   if (!rpcErr && rpcData) {
     matchedProfile = Array.isArray(rpcData) ? rpcData[0] : rpcData;
   } else {
-    // Fallback lookup against profiles by login_id + (full_name OR email)
     const { data: rows, error: qErr } = await db
       .from("profiles")
       .select("*, organizations(*)")
@@ -129,7 +130,7 @@ async function handleAdminLogin(e) {
   const msg = el("loginMsg");
 
   if (!rawId || !password) {
-    if (msg) msg.textContent = "⚠️ Administrator ID/Email and Password are required.";
+    if (msg) msg.textContent = "⚠️ Administrator Email/ID and Password are required.";
     return;
   }
 
@@ -142,7 +143,7 @@ async function handleAdminLogin(e) {
       p_login_id: rawId
     });
     if (resErr || !resolvedEmail) {
-      if (msg) msg.textContent = "❌ Invalid Administrator ID.";
+      if (msg) msg.textContent = "❌ Please enter your full Administrator Email address (e.g. admin@domain.com).";
       return;
     }
     emailToUse = resolvedEmail;
@@ -154,7 +155,7 @@ async function handleAdminLogin(e) {
   });
 
   if (error || !data?.user) {
-    if (msg) msg.textContent = "❌ " + (error?.message || "Administrator authentication failed.");
+    if (msg) msg.textContent = "❌ " + (error?.message || "Invalid email or password.");
     return;
   }
 
@@ -167,26 +168,40 @@ async function handleAdminLogin(e) {
   }
 }
 
-// ==================== PHASE 1: ADMINISTRATOR CONSOLE (Organizations & Users Only) ====================
+// ==================== PHASE 1: ADMINISTRATOR CONSOLE ====================
 async function enterAdminConsole(authUser, isRestore = false) {
-  const { data: prof, error } = await db
+  let { data: prof } = await db
     .from("profiles")
     .select("*, organizations(*)")
     .eq("id", authUser.id)
     .maybeSingle();
 
-  // Allow master / organization_admin roles (or fallback if profile isn't seeded yet for primary admin)
-  const role = prof?.role || "master";
-  if (error || !["master", "organization_admin"].includes(role)) {
+  if (!prof) {
+    const newProf = {
+      id: authUser.id,
+      email: authUser.email,
+      full_name: authUser.email.split("@")[0],
+      login_id: "administrator",
+      role: "master",
+      active: true
+    };
+    const { data: inserted } = await db
+      .from("profiles")
+      .insert(newProf)
+      .select("*, organizations(*)")
+      .maybeSingle();
+    prof = inserted || newProf;
+  }
+
+  if (!["master", "organization_admin"].includes(prof.role)) {
     return false;
   }
 
   window.isAdminSession = true;
-  window.adminProfile = prof || { id: authUser.id, email: authUser.email, full_name: "Administrator", role: "master" };
+  window.adminProfile = prof;
   window.currentUser = authUser;
-  window.currentProfile = window.adminProfile;
+  window.currentProfile = prof;
 
-  // Check if admin was inspecting a specific user workspace before page reload
   const impersonatedUserJson = isRestore ? sessionStorage.getItem("sp_admin_viewing_user") : null;
   if (impersonatedUserJson) {
     try {
@@ -206,10 +221,9 @@ async function enterAdminConsole(authUser, isRestore = false) {
   el("backToAdminBtn")?.classList.add("hidden");
 
   if (el("userBadge")) {
-    el("userBadge").textContent = `🛡️ ${window.adminProfile.full_name || authUser.email} | Administrator`;
+    el("userBadge").textContent = `🛡️ ${prof.full_name || authUser.email} | Administrator`;
   }
 
-  // Hide sidebar in Administrator Organization-only phase so no extra modules appear
   const sidebar = el("sidebar");
   if (sidebar) {
     sidebar.innerHTML = "";
@@ -220,7 +234,7 @@ async function enterAdminConsole(authUser, isRestore = false) {
   return true;
 }
 
-// ==================== PHASE 2: USER WORKSPACE (All Modules Loaded) ====================
+// ==================== PHASE 2: USER WORKSPACE ====================
 async function enterUserWorkspace(profile, openedByAdmin = false) {
   window.currentProfile = profile;
   window.currentUser = { id: profile.id, email: profile.email || "" };
@@ -228,7 +242,6 @@ async function enterUserWorkspace(profile, openedByAdmin = false) {
   el("loginView")?.classList.add("hidden");
   el("appView")?.classList.remove("hidden");
 
-  // Show "Back to Admin Console" button if Administrator opened this user's workspace
   if (openedByAdmin || window.isAdminSession) {
     el("backToAdminBtn")?.classList.remove("hidden");
   } else {
@@ -240,7 +253,6 @@ async function enterUserWorkspace(profile, openedByAdmin = false) {
     el("userBadge").textContent = `👷 ${profile.full_name || profile.login_id} (${profile.login_id}) | ${orgName}`;
   }
 
-  // Populate full User Workspace modules ONLY when user is loaded
   const sidebar = el("sidebar");
   if (sidebar) {
     sidebar.classList.remove("hidden");
