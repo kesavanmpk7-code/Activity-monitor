@@ -149,6 +149,18 @@ async function logHistory(activityId, action, oldValue = "", newValue = "", rema
   });
 }
 
+// Default employee visibility: activities they created, assigned, or are assigned to.
+// Department membership alone does not expose another employee's personal activity.
+// Master, Organization Admin and Manager retain organization oversight.
+function activityVisibleToCurrentUser(row) {
+  if (!row || !currentUser?.id || !currentProfile) return false;
+  const role = String(currentProfile.role || "").toLowerCase();
+  if (["master", "organization_admin", "manager"].includes(role)) return true;
+  const uid = currentUser.id;
+  return row.created_by === uid || row.assigned_by === uid || row.assigned_to === uid;
+}
+window.activityVisibleToCurrentUser = activityVisibleToCurrentUser;
+
 async function usersForSelect() {
   if (!currentProfile?.organization_id) return [];
   const { data, error } = await db
