@@ -34,7 +34,7 @@ async function loadPage(page) {
     } catch (err) {
       console.error(`Error rendering "${page}":`, err);
       if (target) {
-        target.innerHTML = `<div class="card">⚠️ ${esc(err.message || "Failed to load page")}</div>`;
+        target.innerHTML = `<div class="card">âš ï¸ ${esc(err.message || "Failed to load page")}</div>`;
       }
     }
   }
