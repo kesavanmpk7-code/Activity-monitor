@@ -1,4 +1,4 @@
-window.SUPABASE_URL = "https://supabase.co";
+window.SUPABASE_URL = "https://fattbhfejlsjlrifnesb.supabase.co";
 window.SUPABASE_ANON_KEY = "sb_publishable_qsTJfNpU2r-c0xQP7hM-0g_ao0dWY1p";
 
 if (typeof supabase !== "undefined" && supabase.createClient) {
