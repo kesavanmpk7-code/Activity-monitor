@@ -28,9 +28,10 @@ async function renderAdminConsole() {
 
   let orgDetailsHtml = "";
   if (selectedOrg) {
-    const [{ data: users, error: uErr }, { data: depts }] = await Promise.all([
+    const [{ data: users, error: uErr }, { data: depts }, { data: activityTypes, error: activityTypesError }] = await Promise.all([
       db.from("profiles").select("*").eq("organization_id", selectedOrg.id).order("created_at", { ascending: true }),
-      db.from("departments").select("*").eq("organization_id", selectedOrg.id).order("name", { ascending: true })
+      db.from("departments").select("*").eq("organization_id", selectedOrg.id).order("name", { ascending: true }),
+      db.from("activity_types").select("id,name,description,active").eq("organization_id", selectedOrg.id).order("name")
     ]);
 
     const deptList = depts || [];
@@ -43,10 +44,26 @@ async function renderAdminConsole() {
          </select>`
       : `<input id="adm_u_dept" placeholder="Add departments in Department Master first" />`;
 
+    const activityTypeMasterHtml = `
+      <div class="card" id="activityTypeMaster" style="border-left:4px solid #7c3aed;">
+        <h3>&#128203; Activity Type Master — "${esc(selectedOrg.name)}"</h3>
+        <p class="muted">Create and maintain activity types here. Active types appear in both Own Activity and Assign Work forms. Select the organization above before adding types.</p>
+        ${activityTypesError ? `<p class="danger">Unable to load activity types: ${esc(activityTypesError.message)}</p>` : ""}
+        <div class="formgrid">
+          <div class="field"><label>Activity Type Name*</label><input id="adm_typeName" maxlength="100" placeholder="e.g. Quality, Maintenance, EOHS" /></div>
+          <div class="field"><label>Description</label><input id="adm_typeDesc" maxlength="250" placeholder="Optional description" /></div>
+        </div><br>
+        <button type="button" class="primary" onclick="adminCreateActivityType('${selectedOrg.id}')">Add Activity Type</button>
+        <button type="button" onclick="renderAdminConsole()">Refresh Types</button>
+        <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Activity Type</th><th>Description</th><th>Status</th><th>Action</th></tr></thead><tbody>
+          ${(activityTypes || []).map(t => `<tr><td>${esc(t.name)}</td><td>${esc(t.description || "-")}</td><td>${t.active ? "Active" : "Inactive"}</td><td><button type="button" onclick="adminToggleActivityType('${t.id}',${!t.active})">${t.active ? "Deactivate" : "Activate"}</button></td></tr>`).join("") || '<tr><td colspan="4">No activity types created yet.</td></tr>'}
+        </tbody></table></div>
+      </div>`;
+
     if (uErr) {
-      orgDetailsHtml = `<div class="card">&#9888;&#65039; Error loading users: ${esc(uErr.message)}</div>`;
+      orgDetailsHtml = activityTypeMasterHtml + `<div class="card">&#9888;&#65039; Error loading users: ${esc(uErr.message)}</div>`;
     } else {
-      orgDetailsHtml = `
+      orgDetailsHtml = activityTypeMasterHtml + `
         <div class="card" style="border-left:4px solid #0d9488;">
           <h3>&#127981; Department Master &mdash; "${esc(selectedOrg.name)}"</h3>
           <p class="muted">Create departments separately for <strong>${esc(selectedOrg.name)}</strong>. They will appear as a dropdown list when adding users or creating activities.</p><br>
@@ -72,7 +89,7 @@ async function renderAdminConsole() {
 
         <div class="card" style="border-left:4px solid #1e3a8a;">
           <h3>&#10133; Create User in "${esc(selectedOrg.name)}"</h3>
-          <p class="muted">Users sign in with <strong>User ID</strong> + <strong>Name or Email</strong> only (no password or email verification required). Linked to Administrator ID: <code>${esc(adminId || "")}</code></p><br>
+          <p class="muted">User ID, Full Name and Password are mandatory. Mail ID is optional. Users sign in using Company ID + User ID + Password.</p><br>
           <div class="formgrid">
             <div class="field">
               <label>&#127380; User ID (Defined by Administrator)*</label>
@@ -83,7 +100,11 @@ async function renderAdminConsole() {
               <input id="adm_u_fullName" placeholder="e.g. Karthik Raja" />
             </div>
             <div class="field">
-              <label>&#128231; Mail ID (Optional if Name is given)</label>
+              <label>&#128273; Password*</label>
+              <input id="adm_u_password" type="password" minlength="6" required autocomplete="new-password" placeholder="Set initial password (minimum 6 characters)" />
+            </div>
+            <div class="field">
+              <label>&#128231; Mail ID (Optional)</label>
               <input id="adm_u_email" type="email" placeholder="e.g. karthik@company.com" />
             </div>
             <div class="field">
@@ -114,7 +135,7 @@ async function renderAdminConsole() {
                   <tr>
                     <td><strong><code>${esc(u.login_id || "-")}</code></strong></td>
                     <td>${esc(u.full_name || "-")}</td>
-                    <td>${esc(u.email || "-")}</td>
+                    <td>${esc(u.email && !String(u.email).endsWith("@accounts.standardplanner.com") ? u.email : "Not provided")}</td>
                     <td>${esc(u.department || "-")}</td>
                     <td>${fmtShortDate(u.created_at)}</td>
                     <td>${u.active ? '<span class="badge badge-green">&#128994; Active</span>' : '<span class="badge badge-red">&#128308; Inactive</span>'}</td>
@@ -315,49 +336,59 @@ async function adminDeleteDepartment(deptId, name) {
 }
 
 async function adminCreateOrgUser(orgId) {
-  const loginId = (el("adm_u_loginId")?.value || "").trim();
+  const loginId = (el("adm_u_loginId")?.value || "").trim().toLowerCase().replace(/\s+/g, "");
   const fullName = (el("adm_u_fullName")?.value || "").trim();
+  const password = el("adm_u_password")?.value || "";
   const email = (el("adm_u_email")?.value || "").trim().toLowerCase();
   const department = (el("adm_u_dept")?.value || "").trim();
-  const adminId = window.adminProfile?.id || currentUser?.id;
-
-  if (!loginId || (!fullName && !email)) {
-    toast("User ID and either Full Name or Mail ID are required");
-    return;
+  if (!loginId || !fullName || !password) {
+    toast("User ID, User Name and Password are mandatory."); return;
   }
-
-  const newUserId = crypto.randomUUID
-    ? crypto.randomUUID()
-    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-      });
-
-  const payload = {
-    id: newUserId,
-    organization_id: orgId,
-    admin_id: adminId,
-    login_id: loginId,
-    full_name: fullName || email.split("@")[0],
-    email: email || `${loginId.toLowerCase().replace(/\s+/g, "")}@local.planner`,
-    department,
-    role: "employee",
-    active: true
-  };
-
-  let { error } = await db.from("profiles").insert(payload);
-
-  if (error && error.message?.includes("admin_id")) {
-    delete payload.admin_id;
-    ({ error } = await db.from("profiles").insert(payload));
+  if (password.length < 6) { toast("Password must contain at least 6 characters."); return; }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid Mail ID or leave it blank."); return; }
+  const button = document.querySelector(`button[onclick="adminCreateOrgUser('${orgId}')"]`);
+  if (button) { button.disabled = true; button.textContent = "Creating..."; }
+  try {
+    const { data, error } = await db.functions.invoke("create-org-user", {
+      body: { organization_id: orgId, login_id: loginId, full_name: fullName,
+        password, email: email || null, department, role: "employee" }
+    });
+    if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || "User creation failed");
+    toast(`User created: ${fullName} (${loginId})`);
+    renderAdminConsole();
+  } catch (err) {
+    toast("User creation failed: " + (err.message || String(err)));
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "Add User to Organization"; }
   }
+}
 
-  if (error) {
-    toast("Error: " + error.message);
-    return;
-  }
+async function adminCreateActivityType(orgId) {
+  const name = (el("adm_typeName")?.value || "").trim();
+  const description = (el("adm_typeDesc")?.value || "").trim();
+  const role = String(window.adminProfile?.role || "").toLowerCase();
+  if (!orgId || orgId !== window._selectedAdminOrgId) { toast("Select the organization before creating an Activity Type."); return; }
+  if (!["master", "organization_admin"].includes(role)) { toast("Only Master / Organization Admin can create Activity Types."); return; }
+  if (!name) { toast("Activity Type Name is required."); return; }
+  const { data: duplicate, error: duplicateError } = await db.from("activity_types").select("id")
+    .eq("organization_id", orgId).ilike("name", name).limit(1);
+  if (duplicateError) { toast("Unable to check Activity Type: " + duplicateError.message); return; }
+  if (duplicate?.length) { toast("This Activity Type already exists in the selected organization."); return; }
+  const { error } = await db.from("activity_types").insert({
+    organization_id: orgId, name, description, active: true,
+    created_by: window.adminProfile?.id || currentUser?.id
+  });
+  if (error) { toast("Unable to create Activity Type: " + error.message); return; }
+  toast("Activity Type created: " + name);
+  renderAdminConsole();
+}
 
-  toast("User created: " + payload.full_name + " (" + loginId + ")");
+async function adminToggleActivityType(id, active) {
+  const { error } = await db.from("activity_types").update({ active })
+    .eq("id", id).eq("organization_id", window._selectedAdminOrgId);
+  if (error) { toast("Unable to update Activity Type: " + error.message); return; }
+  toast(active ? "Activity Type activated" : "Activity Type deactivated");
   renderAdminConsole();
 }
 
