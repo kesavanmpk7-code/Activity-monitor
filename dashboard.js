@@ -1,3 +1,23 @@
+function isActivityVisibleToUser(r) {
+  const isPersonalOwn = r.created_by === r.assigned_to;
+  // Hide another user's private "Own" activity
+  if (isPersonalOwn && r.created_by !== currentUser.id) {
+    return false;
+  }
+
+  const myDept = (currentProfile?.department || "").trim().toLowerCase();
+  const actDept = (r.department || "").trim().toLowerCase();
+
+  return (
+    r.created_by === currentUser.id ||
+    r.assigned_by === currentUser.id ||
+    r.assigned_to === currentUser.id ||
+    (myDept && actDept === myDept) ||
+    actDept === "common" ||
+    actDept === "all"
+  );
+}
+
 async function renderDashboard() {
   const [{ data, error }, { data: profs }] = await Promise.all([
     db.from("activities")
@@ -15,7 +35,7 @@ async function renderDashboard() {
   }
 
   const userMap = Object.fromEntries((profs || []).map((u) => [u.id, u]));
-  const rows = data || [];
+  const rows = (data || []).filter(isActivityVisibleToUser);
   const count = (fn) => rows.filter(fn).length;
   const now = new Date();
   const todayKey = now.toISOString().slice(0, 10);
@@ -27,8 +47,7 @@ async function renderDashboard() {
       !["Closed/Approved", "Completed – Awaiting Review", "Completed - Awaiting Review"].includes(x.status)
   );
 
-  const myRows = rows.filter((x) => x.assigned_to === currentUser.id);
-  const todayList = myRows.filter((x) => {
+  const todayList = rows.filter((x) => {
     const targetDay = x.target_completion ? new Date(x.target_completion).toISOString().slice(0, 10) : "";
     const startDay = x.planned_start ? new Date(x.planned_start).toISOString().slice(0, 10) : "";
     return targetDay === todayKey || startDay === todayKey;
@@ -39,7 +58,7 @@ async function renderDashboard() {
 
   el("dashboard").innerHTML = `<h2>&#128202; Dashboard</h2>
     <div class="grid">
-      <div class="card"><div class="muted">&#128203; Total Activities</div><div class="kpi">${rows.length}</div></div>
+      <div class="card"><div class="muted">&#128203; Total Visible</div><div class="kpi">${rows.length}</div></div>
       <div class="card"><div class="muted">&#128308; Not Started</div><div class="kpi">${count((x) => x.status === "Not Started")}</div></div>
       <div class="card"><div class="muted">&#128993; In Progress</div><div class="kpi">${count((x) => x.status === "In Progress")}</div></div>
       <div class="card"><div class="muted">&#9208;&#65039; Temp. Hold</div><div class="kpi">${count((x) => x.status === "On Hold")}</div></div>
@@ -57,7 +76,7 @@ async function renderDashboard() {
     <div class="card" id="ganttContainer"></div>
 
     <div class="card">
-      <h3>&#128197; My Today's Focus (${fmtShortDate(now)})</h3>
+      <h3>&#128197; Today's Focus (${fmtShortDate(now)})</h3>
       ${
         todayList.length
           ? `<div class="tablewrap"><table id="todayFocusTable">
