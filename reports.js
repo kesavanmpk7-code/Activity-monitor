@@ -7,7 +7,6 @@ async function renderReports() {
       .from("activities")
       .select("*")
       .eq("organization_id", currentProfile.organization_id)
-      .or(`assigned_to.eq.${currentUser.id},created_by.eq.${currentUser.id}`)
       .order("created_at", { ascending: false }),
     currentProfile?.organization_id
       ? db
@@ -18,7 +17,7 @@ async function renderReports() {
   ]);
 
   if (error) {
-    el("reports").innerHTML = `<div class="card">âš ï¸ ${esc(error.message)}</div>`;
+    el("reports").innerHTML = `<div class="card">&#9888;&#65039; ${esc(error.message)}</div>`;
     return;
   }
 
@@ -26,23 +25,35 @@ async function renderReports() {
   window._reportRows = (data || []).map((r) => {
     const isOwn = r.assigned_by === currentUser.id && r.assigned_to === currentUser.id;
     const assigner = window._reportUserMap[r.assigned_by];
+    const assignee = window._reportUserMap[r.assigned_to];
+
     const assignerPlain = isOwn
       ? "Own"
       : `${assigner?.full_name || assigner?.login_id || "Other"}${
           assigner?.department || r.department ? ` (${assigner?.department || r.department})` : ""
         }`;
+
     const assignerDisplay = isOwn
-      ? "ðŸ™‹ Own"
-      : `ðŸ‘¤ ${esc(assigner?.full_name || assigner?.login_id || "Other")}${
+      ? "&#128587; Own"
+      : `&#128100; ${esc(assigner?.full_name || assigner?.login_id || "Other")}${
           assigner?.department || r.department ? ` (${esc(assigner?.department || r.department)})` : ""
         }`;
-    const initDateISO = r.created_at ? new Date(r.created_at).toISOString().slice(0, 10) : "";
+
+    const assigneeDisplay =
+      r.assigned_to === currentUser.id
+        ? "&#128587; Me"
+        : `&#128119; ${esc(assignee?.full_name || assignee?.login_id || "-")}`;
+
+    const initDateISO = (r.planned_start || r.created_at)
+      ? new Date(r.planned_start || r.created_at).toISOString().slice(0, 10)
+      : "";
 
     return {
       ...r,
       _initDateISO: initDateISO,
       _assignerPlain: assignerPlain,
-      _assignerDisplay: assignerDisplay
+      _assignerDisplay: assignerDisplay,
+      _assigneeDisplay: assigneeDisplay
     };
   });
 
@@ -53,57 +64,60 @@ async function renderReports() {
     "Acknowledged",
     "In Progress",
     "On Hold",
-    "Completed â€“ Awaiting Review",
+    "Completed - Awaiting Review",
     "Closed/Approved"
   ];
 
-  el("reports").innerHTML = `<h2>ðŸ“ˆ Summary Report (Own & Assigned by Others)</h2>
-  <div id="reportKpis" class="grid"></div>
-  <div class="card tablewrap">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-      <h3 style="margin:0;">ðŸ“Š Activity Summary</h3>
-      <div class="row">
-        <button onclick="resetReportFilters()">ðŸ”„ Reset Filters</button>
-        <button onclick="exportReportCSV()">ðŸ“¥ Export CSV</button>
+  el("reports").innerHTML = `
+    <h2>&#128200; Summary Report (Own &amp; Team Activities)</h2>
+    <div id="reportKpis" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;"></div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <h3 style="margin:0;">&#128202; Activity Summary</h3>
+        <div class="row" style="gap:8px;">
+          <button type="button" onclick="resetReportFilters()">&#128260; Reset Filters</button>
+          <button type="button" class="primary" onclick="exportReportCSV()">&#128229; Export CSV</button>
+        </div>
       </div>
-    </div>
-    <table id="summaryReportTable">
-      <thead>
-        <tr>
-          <th onclick="sortDynamicTable('summaryReportTable',0)" style="cursor:pointer;">S.No â‡…</th>
-          <th onclick="sortDynamicTable('summaryReportTable',1)" style="cursor:pointer;">ðŸ“… Initial Date â‡…</th>
-          <th onclick="sortDynamicTable('summaryReportTable',2)" style="cursor:pointer;">ðŸ“‚ Category â‡…</th>
-          <th onclick="sortDynamicTable('summaryReportTable',3)" style="cursor:pointer;">ðŸ“ Activity â‡…</th>
-          <th onclick="sortDynamicTable('summaryReportTable',4)" style="cursor:pointer;">ðŸ‘¤ Assign By â‡…</th>
-          <th onclick="sortDynamicTable('summaryReportTable',5)" style="cursor:pointer;">ðŸš¦ Current Status â‡…</th>
-        </tr>
-        <tr style="background:#f1f5f9;">
-          <th>ðŸ”</th>
-          <th><input id="rf_date" type="date" onchange="applyReportFilters()" title="Filter by Initial Date"></th>
-          <th>
-            <select id="rf_category" onchange="applyReportFilters()">
-              <option value="">All Categories</option>
-              ${categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
-            </select>
-          </th>
-          <th><input id="rf_activity" type="text" oninput="applyReportFilters()" placeholder="Search activity..."></th>
-          <th>
-            <select id="rf_assigner" onchange="applyReportFilters()">
-              <option value="">All Assigners / Own</option>
-              ${assigners.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("")}
-            </select>
-          </th>
-          <th>
-            <select id="rf_status" onchange="applyReportFilters()">
-              <option value="">All Statuses</option>
-              ${statuses.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}
-            </select>
-          </th>
-        </tr>
-      </thead>
-      <tbody id="reportTableBody"></tbody>
-    </table>
-  </div>`;
+
+      <!-- COMPACT DESKTOP-FITTED FILTER BAR -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;background:#f8fafc;padding:10px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:12px;">
+        <input id="rf_activity" type="text" oninput="applyReportFilters()" placeholder="&#128269; Search activity..." style="padding:7px 9px;font-size:0.85rem;">
+        <input id="rf_date" type="date" onchange="applyReportFilters()" title="Filter by Start Date" style="padding:7px 9px;font-size:0.85rem;">
+        <select id="rf_category" onchange="applyReportFilters()" style="padding:7px 9px;font-size:0.85rem;">
+          <option value="">All Categories</option>
+          ${categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+        </select>
+        <select id="rf_assigner" onchange="applyReportFilters()" style="padding:7px 9px;font-size:0.85rem;">
+          <option value="">All Assigners / Own</option>
+          ${assigners.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("")}
+        </select>
+        <select id="rf_status" onchange="applyReportFilters()" style="padding:7px 9px;font-size:0.85rem;">
+          <option value="">All Statuses</option>
+          ${statuses.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}
+        </select>
+      </div>
+
+      <!-- DESKTOP-ALIGNED COMPACT TABLE -->
+      <div class="tablewrap">
+        <table id="summaryReportTable" style="width:100%;font-size:0.84rem;">
+          <thead>
+            <tr>
+              <th onclick="sortDynamicTable('summaryReportTable',0)" style="cursor:pointer;width:48px;padding:8px 6px;"># &#8645;</th>
+              <th onclick="sortDynamicTable('summaryReportTable',1)" style="cursor:pointer;width:96px;padding:8px 6px;">&#128197; Start &#8645;</th>
+              <th onclick="sortDynamicTable('summaryReportTable',2)" style="cursor:pointer;width:96px;padding:8px 6px;">&#127919; End &#8645;</th>
+              <th onclick="sortDynamicTable('summaryReportTable',3)" style="cursor:pointer;width:115px;padding:8px 6px;">&#128194; Category &#8645;</th>
+              <th onclick="sortDynamicTable('summaryReportTable',4)" style="cursor:pointer;padding:8px 6px;">&#128221; Activity &amp; Notes &#8645;</th>
+              <th style="width:130px;padding:8px 6px;">&#128100; Assign By</th>
+              <th style="width:115px;padding:8px 6px;">&#128119; Assignee</th>
+              <th style="width:135px;padding:8px 6px;">&#128678; Status</th>
+            </tr>
+          </thead>
+          <tbody id="reportTableBody"></tbody>
+        </table>
+      </div>
+    </div>`;
 
   applyReportFilters();
 }
@@ -120,32 +134,38 @@ function applyReportFilters() {
     if (fCat && (r.activity_type || "") !== fCat) return false;
     if (fAct && !(r.title || "").toLowerCase().includes(fAct)) return false;
     if (fAssign && r._assignerPlain !== fAssign) return false;
-    if (fStatus && (r.status || "") !== fStatus) return false;
+    if (fStatus && (r.status || "").replace(/\u2013/g, "-") !== fStatus) return false;
     return true;
   });
 
-  const count = (s) => filtered.filter((x) => x.status === s).length;
+  const count = (s) => filtered.filter((x) => (x.status || "").replace(/\u2013/g, "-") === s).length;
   el("reportKpis").innerHTML = `
-    <div class="card"><div class="muted">ðŸ“‹ Total</div><div class="kpi">${filtered.length}</div></div>
-    <div class="card"><div class="muted">ðŸ”´ Not Started</div><div class="kpi">${count("Not Started")}</div></div>
-    <div class="card"><div class="muted">ðŸŸ¡ In Progress</div><div class="kpi">${count("In Progress")}</div></div>
-    <div class="card"><div class="muted">â¸ï¸ Temp. Hold</div><div class="kpi">${count("On Hold")}</div></div>
-    <div class="card"><div class="muted">ðŸŸ¢ Closed / Approved</div><div class="kpi">${count("Closed/Approved")}</div></div>
+    <div class="card" style="padding:12px;"><div class="muted">&#128203; Total</div><div class="kpi" style="font-size:1.5rem;">${filtered.length}</div></div>
+    <div class="card" style="padding:12px;"><div class="muted">&#128308; Not Started</div><div class="kpi" style="font-size:1.5rem;">${count("Not Started")}</div></div>
+    <div class="card" style="padding:12px;"><div class="muted">&#128993; In Progress</div><div class="kpi" style="font-size:1.5rem;">${count("In Progress")}</div></div>
+    <div class="card" style="padding:12px;"><div class="muted">&#9208;&#65039; Temp. Hold</div><div class="kpi" style="font-size:1.5rem;">${count("On Hold")}</div></div>
+    <div class="card" style="padding:12px;"><div class="muted">&#128309; Review</div><div class="kpi" style="font-size:1.5rem;">${count("Completed - Awaiting Review")}</div></div>
+    <div class="card" style="padding:12px;"><div class="muted">&#128994; Closed</div><div class="kpi" style="font-size:1.5rem;">${count("Closed/Approved")}</div></div>
   `;
 
   el("reportTableBody").innerHTML =
     filtered
       .map(
         (r, idx) => `<tr>
-          <td>${idx + 1}</td>
-          <td>${fmtShortDate(r.created_at)}</td>
-          <td>${esc(r.activity_type || "-")}</td>
-          <td><strong>${esc(r.title)}</strong></td>
-          <td>${r._assignerDisplay}</td>
-          <td>${statusBadge(r.status)}</td>
+          <td style="padding:8px 6px;">${idx + 1}</td>
+          <td style="padding:8px 6px;white-space:nowrap;">${fmtShortDate(r.planned_start || r.created_at)}</td>
+          <td style="padding:8px 6px;white-space:nowrap;">${fmtShortDate(r.target_completion)}</td>
+          <td style="padding:8px 6px;word-break:break-word;">${esc(r.activity_type || "-")}</td>
+          <td style="padding:8px 6px;word-break:break-word;">
+            <a href="javascript:void(0)" onclick="openUpdate('${r.id}')" style="color:#0f172a;text-decoration:none;font-weight:600;">${esc(r.title)}</a>
+            ${r.remarks ? `<div class="small" style="margin-top:2px;"><em>${esc(r.remarks)}</em></div>` : ""}
+          </td>
+          <td style="padding:8px 6px;word-break:break-word;">${r._assignerDisplay}</td>
+          <td style="padding:8px 6px;word-break:break-word;">${r._assigneeDisplay}</td>
+          <td style="padding:8px 6px;">${statusBadge(r.status)}</td>
         </tr>`
       )
-      .join("") || '<tr><td colspan="6">ðŸ“­ No matching activities found</td></tr>';
+      .join("") || '<tr><td colspan="8" style="padding:12px;">&#128237; No matching activities found</td></tr>';
 }
 
 function resetReportFilters() {
@@ -158,17 +178,18 @@ function resetReportFilters() {
 }
 
 function exportReportCSV() {
-  const rows = Array.from(document.querySelectorAll("#reportTableBody tr"));
-  if (!rows.length) return;
-  const header = '"S.No","Initial Date","Category","Activity","Assign By","Current Status"';
-  const body = rows.map((tr) =>
+  const tbody = el("reportTableBody");
+  if (!tbody) return;
+  const headers = ["S.No", "Start Date", "End Date", "Category", "Activity", "Assign By", "Assigned To", "Status"];
+  const rows = Array.from(tbody.querySelectorAll("tr")).map((tr) =>
     Array.from(tr.querySelectorAll("td"))
       .map((td) => `"${td.textContent.replace(/\s+/g, " ").trim().replace(/"/g, '""')}"`)
       .join(",")
   );
-  const blob = new Blob([[header, ...body].join("\n")], { type: "text/csv;charset=utf-8;" });
+  const csv = [headers.join(","), ...rows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = "summary_report.csv";
+  link.download = "activity_summary_report.csv";
   link.click();
 }
