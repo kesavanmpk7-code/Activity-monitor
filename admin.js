@@ -280,8 +280,23 @@ async function adminToggleUserStatus(userId, makeActive) {
 
 async function adminDeleteOrgUser(userId, label) {
   if (!confirm("Remove user " + label + " from this organization?")) return;
-  const { error } = await db.from("profiles").delete().eq("id", userId);
-  if (error) { toast("Error: " + error.message); return; }
-  toast("User removed");
+
+  const { data, error } = await db
+    .from("profiles")
+    .delete()
+    .eq("id", userId)
+    .select();
+
+  if (error) {
+    toast("Cannot delete (user has linked activities): " + error.message);
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    toast("Delete blocked by database policy. Run the DELETE RLS SQL in Supabase.");
+    return;
+  }
+
+  toast("User permanently removed");
   renderAdminConsole();
 }
