@@ -5,6 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Standard Planner — Activity & Gantt Tracker</title>
   <link rel="stylesheet" href="style.css" />
+  <style>
+    .badge { display:inline-block; padding:3px 8px; border-radius:999px; font-size:0.75rem; font-weight:600; }
+    .badge-red { background:#fee2e2; color:#b91c1c; }
+    .badge-yellow { background:#fef3c7; color:#b45309; }
+    .badge-orange { background:#ffedd5; color:#c2410c; }
+    .badge-blue { background:#dbeafe; color:#1d4ed8; }
+    .badge-green { background:#dcfce7; color:#15803d; }
+    .badge-gray { background:#f1f5f9; color:#475569; }
+    .login-switcher { display:flex; align-items:center; justify-content:center; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid #e2e8f0; }
+    .switch-tab { flex:1; background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:9px 10px; border-radius:8px; font-weight:600; cursor:pointer; }
+    .switch-tab.active { background:#1e3a8a; color:#ffffff; border-color:#1e3a8a; }
+    .divider { color:#cbd5e1; font-weight:bold; }
+    .drawer-backdrop { position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:9997; }
+    .drawer { position:fixed; top:0; right:0; width:min(680px,96vw); height:100vh; background:#ffffff; z-index:9998; box-shadow:-10px 0 25px rgba(0,0,0,0.2); display:flex; flex-direction:column; }
+    .drawer-header { padding:16px 20px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#0f172a; color:#fff; }
+    .drawer-close { background:transparent; border:none; color:#fff; font-size:1.2rem; cursor:pointer; }
+    .drawer-body { padding:18px 20px; overflow-y:auto; flex:1; }
+    @keyframes bounceEmoji { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+  </style>
 </head>
 <body>
 
@@ -93,7 +112,7 @@
   <div id="drawerBackdrop" class="drawer-backdrop hidden" onclick="closeDrawer()"></div>
   <aside id="activityDrawer" class="drawer hidden">
     <div class="drawer-header">
-      <h3 id="drawerTitle">Activity Details</h3>
+      <h3 id="drawerTitle" style="margin:0;">Activity Details</h3>
       <button type="button" class="drawer-close" onclick="closeDrawer()">✕</button>
     </div>
     <div id="drawerBody" class="drawer-body"></div>
