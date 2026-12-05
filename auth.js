@@ -16,7 +16,7 @@ function setLoginMode(mode) {
     adminForm?.classList.remove("hidden");
     userBtn?.classList.remove("active");
     adminBtn?.classList.add("active");
-    if (subtitle) subtitle.textContent = "Administrator Console — Organization & User Control";
+    if (subtitle) subtitle.textContent = "Administrator Console - Organization & User Control";
   } else {
     adminForm?.classList.add("hidden");
     userForm?.classList.remove("hidden");
@@ -28,7 +28,7 @@ function setLoginMode(mode) {
 
 async function initAuth() {
   if (!window.db) {
-    if (el("loginMsg")) el("loginMsg").textContent = "⚠️ Database client not initialized. Check index.html script order.";
+    if (el("loginMsg")) el("loginMsg").textContent = "Database client not initialized. Check index.html script order.";
     return;
   }
 
@@ -71,11 +71,11 @@ async function handleUserLogin(e) {
   const msg = el("loginMsg");
 
   if (!loginId || !identifier) {
-    if (msg) msg.textContent = "⚠️ Please enter both your User ID and Name or Email.";
+    if (msg) msg.textContent = "Please enter both your User ID and Name or Email.";
     return;
   }
 
-  if (msg) msg.textContent = "⏳ Verifying user credentials...";
+  if (msg) msg.textContent = "Verifying user credentials...";
 
   let matchedProfile = null;
 
@@ -94,7 +94,7 @@ async function handleUserLogin(e) {
       .eq("active", true);
 
     if (qErr) {
-      if (msg) msg.textContent = "⚠️ " + qErr.message;
+      if (msg) msg.textContent = "Error: " + qErr.message;
       return;
     }
 
@@ -107,12 +107,12 @@ async function handleUserLogin(e) {
   }
 
   if (!matchedProfile || !matchedProfile.active) {
-    if (msg) msg.textContent = "❌ Invalid User ID or Name/Email, or your account is inactive.";
+    if (msg) msg.textContent = "Invalid User ID or Name/Email, or your account is inactive.";
     return;
   }
 
   if (!matchedProfile.organization_id) {
-    if (msg) msg.textContent = "⚠️ Your account is not linked to an organization. Contact your Administrator.";
+    if (msg) msg.textContent = "Your account is not linked to an organization. Contact your Administrator.";
     return;
   }
 
@@ -128,11 +128,11 @@ async function handleAdminLogin(e) {
   const msg = el("loginMsg");
 
   if (!rawId || !password) {
-    if (msg) msg.textContent = "⚠️ Administrator Email/ID and Password are required.";
+    if (msg) msg.textContent = "Administrator Email/ID and Password are required.";
     return;
   }
 
-  if (msg) msg.textContent = "⏳ Signing in as Administrator...";
+  if (msg) msg.textContent = "Signing in as Administrator...";
 
   let emailToUse = rawId;
   if (!rawId.includes("@")) {
@@ -141,7 +141,7 @@ async function handleAdminLogin(e) {
       p_login_id: rawId
     });
     if (resErr || !resolvedEmail) {
-      if (msg) msg.textContent = "❌ Please enter your full Administrator Email address.";
+      if (msg) msg.textContent = "Please enter your full Administrator Email address.";
       return;
     }
     emailToUse = resolvedEmail;
@@ -153,14 +153,14 @@ async function handleAdminLogin(e) {
   });
 
   if (error || !data?.user) {
-    if (msg) msg.textContent = "❌ " + (error?.message || "Invalid email or password.");
+    if (msg) msg.textContent = error?.message || "Invalid email or password.";
     return;
   }
 
   const ok = await enterAdminConsole(data.user, false);
   if (!ok) {
     await db.auth.signOut();
-    if (msg) msg.textContent = "⛔ This account does not have Administrator privileges.";
+    if (msg) msg.textContent = "This account does not have Administrator privileges.";
   } else if (msg) {
     msg.textContent = "";
   }
@@ -218,7 +218,7 @@ async function enterAdminConsole(authUser, isRestore = false) {
   el("backToAdminBtn")?.classList.add("hidden");
 
   if (el("userBadge")) {
-    el("userBadge").textContent = `🛡️ ${prof.full_name || authUser.email} | Administrator`;
+    el("userBadge").innerHTML = `&#128737;&#65039; ${esc(prof.full_name || authUser.email)} | Administrator`;
   }
 
   const sidebar = el("sidebar");
@@ -227,7 +227,6 @@ async function enterAdminConsole(authUser, isRestore = false) {
     sidebar.classList.add("hidden");
   }
 
-  // Guarantee #adminConsole exists inside main.content even if index.html lacked it
   let adminSection = el("adminConsole");
   if (!adminSection) {
     const mainContent = document.querySelector("main.content") || document.querySelector(".layout") || el("appView");
@@ -242,10 +241,7 @@ async function enterAdminConsole(authUser, isRestore = false) {
 
   if (typeof renderAdminConsole === "function") {
     await renderAdminConsole();
-  } else {
-    adminSection.innerHTML = `<div class="card">⚠️ <b>admin.js</b> is missing or failed to load. Ensure <code>admin.js</code> is uploaded to your GitHub repository.</div>`;
   }
-
   return true;
 }
 
@@ -264,22 +260,22 @@ async function enterUserWorkspace(profile, openedByAdmin = false) {
 
   const orgName = profile.organizations?.name || profile.organization_name || "Organization";
   if (el("userBadge")) {
-    el("userBadge").textContent = `👷 ${profile.full_name || profile.login_id} (${profile.login_id}) | ${orgName}`;
+    el("userBadge").innerHTML = `&#128119; ${esc(profile.full_name || profile.login_id)} (${esc(profile.login_id)}) | ${esc(orgName)}`;
   }
 
   const sidebar = el("sidebar");
   if (sidebar) {
     sidebar.classList.remove("hidden");
     sidebar.innerHTML = `
-      <button class="nav active" data-page="dashboard" onclick="loadPage('dashboard')">📊 Dashboard</button>
-      <button class="nav" data-page="gantt" onclick="loadPage('gantt')">📅 Gantt Chart</button>
-      <button class="nav" data-page="own" onclick="loadPage('own')">📝 My Own Activities</button>
-      <button class="nav" data-page="assign" onclick="loadPage('assign')">📤 Assign Work</button>
-      <button class="nav" data-page="assigned" onclick="loadPage('assigned')">📥 Assigned to Me</button>
-      <button class="nav" data-page="byme" onclick="loadPage('byme')">📋 Assigned by Me</button>
-      <button class="nav" data-page="clarifications" onclick="loadPage('clarifications')">💬 Clarifications</button>
-      <button class="nav" data-page="reports" onclick="loadPage('reports')">📈 Summary Reports</button>
-      <button class="nav" data-page="history" onclick="loadPage('history')">📜 Audit History</button>
+      <button class="nav active" data-page="dashboard" onclick="loadPage('dashboard')">&#128202; Dashboard</button>
+      <button class="nav" data-page="gantt" onclick="loadPage('gantt')">&#128197; Gantt Chart</button>
+      <button class="nav" data-page="own" onclick="loadPage('own')">&#128221; My Own Activities</button>
+      <button class="nav" data-page="assign" onclick="loadPage('assign')">&#128228; Assign Work</button>
+      <button class="nav" data-page="assigned" onclick="loadPage('assigned')">&#128229; Assigned to Me</button>
+      <button class="nav" data-page="byme" onclick="loadPage('byme')">&#128203; Assigned by Me</button>
+      <button class="nav" data-page="clarifications" onclick="loadPage('clarifications')">&#128172; Clarifications</button>
+      <button class="nav" data-page="reports" onclick="loadPage('reports')">&#128200; Summary Reports</button>
+      <button class="nav" data-page="history" onclick="loadPage('history')">&#128220; Audit History</button>
     `;
   }
 
