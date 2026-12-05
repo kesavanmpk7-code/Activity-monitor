@@ -26,18 +26,50 @@ async function renderAdminConsole() {
 
   const selectedOrg = orgList.find((o) => o.id === window._selectedAdminOrgId) || null;
 
-  let orgUsersHtml = "";
+  let orgDetailsHtml = "";
   if (selectedOrg) {
-    const { data: users, error: uErr } = await db
-      .from("profiles")
-      .select("*")
-      .eq("organization_id", selectedOrg.id)
-      .order("created_at", { ascending: true });
+    const [{ data: users, error: uErr }, { data: depts }] = await Promise.all([
+      db.from("profiles").select("*").eq("organization_id", selectedOrg.id).order("created_at", { ascending: true }),
+      db.from("departments").select("*").eq("organization_id", selectedOrg.id).order("name", { ascending: true })
+    ]);
+
+    const deptList = depts || [];
+    const activeDepts = deptList.filter((d) => d.active);
+
+    const deptDropdownHtml = activeDepts.length > 0
+      ? `<select id="adm_u_dept">
+           <option value="">-- Select Department --</option>
+           ${activeDepts.map((d) => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join("")}
+         </select>`
+      : `<input id="adm_u_dept" placeholder="Add departments in Department Master first" />`;
 
     if (uErr) {
-      orgUsersHtml = `<div class="card">&#9888;&#65039; Error loading users: ${esc(uErr.message)}</div>`;
+      orgDetailsHtml = `<div class="card">&#9888;&#65039; Error loading users: ${esc(uErr.message)}</div>`;
     } else {
-      orgUsersHtml = `
+      orgDetailsHtml = `
+        <div class="card" style="border-left:4px solid #0d9488;">
+          <h3>&#127981; Department Master &mdash; "${esc(selectedOrg.name)}"</h3>
+          <p class="muted">Create departments separately for <strong>${esc(selectedOrg.name)}</strong>. They will appear as a dropdown list when adding users or creating activities.</p><br>
+          <div class="formgrid">
+            <div class="field">
+              <label>&#127981; Department Name*</label>
+              <input id="adm_newDeptName" placeholder="e.g. Production, Quality, Maintenance" />
+            </div>
+          </div><br>
+          <button type="button" class="primary" onclick="adminCreateDepartment('${selectedOrg.id}')">&#10133; Add Department</button>
+
+          <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;">
+            ${
+              deptList.map((d) => `
+                <span style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border:1px solid #cbd5e1;padding:5px 10px;border-radius:999px;font-size:0.85rem;">
+                  <strong>${esc(d.name)}</strong>
+                  <button type="button" onclick="adminDeleteDepartment('${d.id}', '${esc(d.name)}')" style="border:none;background:transparent;color:#dc2626;padding:0 4px;cursor:pointer;font-weight:bold;" title="Remove Department">&#10005;</button>
+                </span>
+              `).join("") || `<span class="muted">No departments added for this organization yet.</span>`
+            }
+          </div>
+        </div>
+
         <div class="card" style="border-left:4px solid #1e3a8a;">
           <h3>&#10133; Create User in "${esc(selectedOrg.name)}"</h3>
           <p class="muted">Users sign in with <strong>User ID</strong> + <strong>Name or Email</strong> only (no password or email verification required). Linked to Administrator ID: <code>${esc(adminId || "")}</code></p><br>
@@ -55,8 +87,8 @@ async function renderAdminConsole() {
               <input id="adm_u_email" type="email" placeholder="e.g. karthik@company.com" />
             </div>
             <div class="field">
-              <label>&#127970; Department</label>
-              <input id="adm_u_dept" placeholder="e.g. Production, Quality" />
+              <label>&#127981; Department</label>
+              ${deptDropdownHtml}
             </div>
           </div><br>
           <button type="button" class="primary" onclick="adminCreateOrgUser('${selectedOrg.id}')">&#128190; Add User to Organization</button>
@@ -70,9 +102,8 @@ async function renderAdminConsole() {
                 <th>&#127380; User ID</th>
                 <th>&#128100; Full Name</th>
                 <th>&#128231; Mail ID</th>
-                <th>&#127970; Department</th>
+                <th>&#127981; Department</th>
                 <th>&#128197; Joined Date</th>
-                <th>&#128279; Linked Admin ID</th>
                 <th>&#128202; Status</th>
                 <th>&#9889; Actions</th>
               </tr>
@@ -86,7 +117,6 @@ async function renderAdminConsole() {
                     <td>${esc(u.email || "-")}</td>
                     <td>${esc(u.department || "-")}</td>
                     <td>${fmtShortDate(u.created_at)}</td>
-                    <td><code style="font-size:0.75rem;">${esc((u.admin_id || selectedOrg.created_by || adminId || "").slice(0, 8))}...</code></td>
                     <td>${u.active ? '<span class="badge badge-green">&#128994; Active</span>' : '<span class="badge badge-red">&#128308; Inactive</span>'}</td>
                     <td>
                       <div class="row" style="gap:6px;flex-wrap:nowrap;">
@@ -96,7 +126,7 @@ async function renderAdminConsole() {
                       </div>
                     </td>
                   </tr>
-                `).join("") || `<tr><td colspan="8">&#128237; No users added to this organization yet.</td></tr>`
+                `).join("") || `<tr><td colspan="7">&#128237; No users added to this organization yet.</td></tr>`
               }
             </tbody>
           </table>
@@ -131,7 +161,6 @@ async function renderAdminConsole() {
             <th>&#127970; Organization Name</th>
             <th>&#128273; Code / Slug</th>
             <th>&#128197; Created Date</th>
-            <th>&#127380; Admin ID</th>
             <th>&#128202; Status</th>
             <th>&#9889; Select / Control</th>
           </tr>
@@ -144,12 +173,11 @@ async function renderAdminConsole() {
                 <td><strong>${esc(o.name)}</strong></td>
                 <td><code>${esc(o.login_name)}</code></td>
                 <td>${fmtShortDate(o.created_at)}</td>
-                <td><code style="font-size:0.75rem;">${esc((o.created_by || adminId || "").slice(0, 8))}...</code></td>
                 <td>${o.active ? '<span class="badge badge-green">&#128994; Active</span>' : '<span class="badge badge-red">&#128308; Inactive</span>'}</td>
                 <td>
                   <div class="row" style="gap:6px;flex-wrap:nowrap;">
                     <button type="button" class="${isSelected ? "primary" : ""}" onclick="selectAdminOrganization('${o.id}')">
-                      ${isSelected ? "&#128194; Managing" : "&#128101; Users"}
+                      ${isSelected ? "&#128194; Managing" : "&#128101; Manage"}
                     </button>
                     <button type="button" onclick="adminToggleOrganization('${o.id}', ${!o.active})">
                       ${o.active ? "Deactivate" : "Activate"}
@@ -160,13 +188,13 @@ async function renderAdminConsole() {
                   </div>
                 </td>
               </tr>`;
-            }).join("") || `<tr><td colspan="6">&#128237; No organizations created yet. Create your first organization above.</td></tr>`
+            }).join("") || `<tr><td colspan="5">&#128237; No organizations created yet. Create your first organization above.</td></tr>`
           }
         </tbody>
       </table>
     </div>
 
-    ${orgUsersHtml}
+    ${orgDetailsHtml}
   `;
 }
 
@@ -216,7 +244,7 @@ async function adminToggleOrganization(orgId, makeActive) {
 }
 
 async function adminDeleteOrganization(orgId, orgName) {
-  if (!confirm("Permanently delete organization " + orgName + " and all its test users and activities?")) {
+  if (!confirm("Permanently delete organization " + orgName + " and all its test users, departments, and activities?")) {
     return;
   }
 
@@ -224,6 +252,7 @@ async function adminDeleteOrganization(orgId, orgName) {
   await db.from("activity_clarifications").delete().eq("organization_id", orgId);
   await db.from("activities").delete().eq("organization_id", orgId);
   await db.from("activity_types").delete().eq("organization_id", orgId);
+  await db.from("departments").delete().eq("organization_id", orgId);
   await db.from("profiles").delete().eq("organization_id", orgId);
 
   const { data, error } = await db
@@ -247,6 +276,41 @@ async function adminDeleteOrganization(orgId, orgName) {
   }
 
   toast("Organization deleted: " + orgName);
+  renderAdminConsole();
+}
+
+async function adminCreateDepartment(orgId) {
+  const name = (el("adm_newDeptName")?.value || "").trim();
+  const adminId = window.adminProfile?.id || currentUser?.id;
+  if (!name) {
+    toast("Please enter a Department Name");
+    return;
+  }
+
+  const { error } = await db.from("departments").insert({
+    organization_id: orgId,
+    name,
+    active: true,
+    created_by: adminId
+  });
+
+  if (error) {
+    toast("Error: " + error.message);
+    return;
+  }
+
+  toast("Department added: " + name);
+  renderAdminConsole();
+}
+
+async function adminDeleteDepartment(deptId, name) {
+  if (!confirm("Remove department " + name + " from this organization?")) return;
+  const { error } = await db.from("departments").delete().eq("id", deptId);
+  if (error) {
+    toast("Error: " + error.message);
+    return;
+  }
+  toast("Department removed: " + name);
   renderAdminConsole();
 }
 
