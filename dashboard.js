@@ -1,13 +1,16 @@
 async function renderDashboard() {
   const [{ data, error }, { data: profs }] = await Promise.all([
-    db.from("activities").select("*").order("target_completion", { ascending: true }),
-    currentProfile?.organization_id
-      ? db.from("profiles").select("id,full_name,email,department").eq("organization_id", currentProfile.organization_id)
-      : Promise.resolve({ data: [] })
+    db.from("activities")
+      .select("*")
+      .eq("organization_id", currentProfile.organization_id)
+      .order("target_completion", { ascending: true }),
+    db.from("profiles")
+      .select("id,full_name,login_id,email,department")
+      .eq("organization_id", currentProfile.organization_id)
   ]);
 
   if (error) {
-    el("dashboard").innerHTML = `<div class="card">⚠️ ${esc(error.message)}</div>`;
+    el("dashboard").innerHTML = `<div class="card">âš ï¸ ${esc(error.message)}</div>`;
     return;
   }
 
@@ -15,17 +18,13 @@ async function renderDashboard() {
   const rows = data || [];
   const count = (fn) => rows.filter(fn).length;
   const now = new Date();
-
   const todayKey = now.toISOString().slice(0, 10);
-  const tmrw = new Date(now);
-  tmrw.setDate(tmrw.getDate() + 1);
-  const tomorrowKey = tmrw.toISOString().slice(0, 10);
 
   const overdue = count(
     (x) =>
       x.target_completion &&
       new Date(x.target_completion) < now &&
-      !["Closed/Approved", "Completed – Awaiting Review"].includes(x.status)
+      !["Closed/Approved", "Completed â€“ Awaiting Review"].includes(x.status)
   );
 
   const myRows = rows.filter((x) => x.assigned_to === currentUser.id);
@@ -34,70 +33,58 @@ async function renderDashboard() {
     const startDay = x.planned_start ? new Date(x.planned_start).toISOString().slice(0, 10) : "";
     return targetDay === todayKey || startDay === todayKey;
   });
-  const tomorrowList = myRows.filter((x) => {
-    const targetDay = x.target_completion ? new Date(x.target_completion).toISOString().slice(0, 10) : "";
-    const startDay = x.planned_start ? new Date(x.planned_start).toISOString().slice(0, 10) : "";
-    return targetDay === tomorrowKey || startDay === tomorrowKey;
-  });
 
-  const buildScheduleTable = (list, emptyMsg) => {
-    if (!list.length) return `<p class="muted">${emptyMsg}</p>`;
-    return `<div class="tablewrap"><table>
-      <thead><tr>
-        <th>S.No</th>
-        <th>📅 Date of Assign</th>
-        <th>📂 Category</th>
-        <th>📝 Activity</th>
-        <th>👤 Assigned By</th>
-        <th>💬 Remarks by Me for Update</th>
-        <th>⚡ Action</th>
-      </tr></thead>
-      <tbody>${list
-        .map((r, idx) => {
-          const assigner = userMap[r.assigned_by];
-          const assignerLabel =
-            r.assigned_by === currentUser.id
-              ? "🙋 Own"
-              : esc(assigner?.full_name || assigner?.email || "Manager");
-          return `<tr>
-            <td>${idx + 1}</td>
-            <td>${fmtShortDate(r.created_at)}</td>
-            <td>${esc(r.activity_type)}</td>
-            <td><strong>${esc(r.title)}</strong><br>${statusBadge(r.status)}</td>
-            <td>${assignerLabel}</td>
-            <td>${esc(r.remarks || "-")}</td>
-            <td><button class="primary" onclick="openUpdate('${r.id}')">✏️ Update</button></td>
-          </tr>`;
-        })
-        .join("")}</tbody>
-    </table></div>`;
-  };
+  window._ganttRows = rows;
+  window._ganttUserMap = userMap;
 
-  el("dashboard").innerHTML = `<h2>📊 Dashboard</h2>
-  <div class="grid">
-    <div class="card"><div class="muted">📋 Total Activities</div><div class="kpi">${rows.length}</div></div>
-    <div class="card"><div class="muted">🔴 Not Started</div><div class="kpi">${count((x) => x.status === "Not Started")}</div></div>
-    <div class="card"><div class="muted">🟡 In Progress</div><div class="kpi">${count((x) => x.status === "In Progress")}</div></div>
-    <div class="card"><div class="muted">🚨 Overdue</div><div class="kpi danger">${overdue}</div></div>
-    <div class="card"><div class="muted">🔵 Awaiting Review</div><div class="kpi warning">${count((x) => x.status === "Completed – Awaiting Review")}</div></div>
-    <div class="card"><div class="muted">🟢 Closed / Approved</div><div class="kpi">${count((x) => x.status === "Closed/Approved")}</div></div>
-  </div>
+  el("dashboard").innerHTML = `<h2>ðŸ“Š Dashboard</h2>
+    <div class="grid">
+      <div class="card"><div class="muted">ðŸ“‹ Total Activities</div><div class="kpi">${rows.length}</div></div>
+      <div class="card"><div class="muted">ðŸ”´ Not Started</div><div class="kpi">${count((x) => x.status === "Not Started")}</div></div>
+      <div class="card"><div class="muted">ðŸŸ¡ In Progress</div><div class="kpi">${count((x) => x.status === "In Progress")}</div></div>
+      <div class="card"><div class="muted">â¸ï¸ Temp. Hold</div><div class="kpi">${count((x) => x.status === "On Hold")}</div></div>
+      <div class="card"><div class="muted">ðŸš¨ Overdue</div><div class="kpi danger">${overdue}</div></div>
+      <div class="card"><div class="muted">ðŸŸ¢ Closed / Approved</div><div class="kpi">${count((x) => x.status === "Closed/Approved")}</div></div>
+    </div>
 
-  <div class="card"><h3>⚡ Quick Actions</h3><div class="row">
-    <button class="primary" onclick="loadPage('own');newOwnActivity()">➕ New Activity</button>
-    <button onclick="loadPage('assign')">📤 Assign Work</button>
-    <button onclick="loadPage('assigned')">📥 Assigned to Me</button>
-    <button onclick="loadPage('reports')">📈 Summary Report</button>
-  </div></div>
+    <div class="card"><h3>âš¡ Quick Actions</h3><div class="row">
+      <button class="primary" onclick="loadPage('own');newOwnActivity()">âž• New Own Activity</button>
+      <button onclick="loadPage('assign')">ðŸ“¤ Assign Work</button>
+      <button onclick="loadPage('assigned')">ðŸ“¥ Assigned to Me</button>
+      <button onclick="loadPage('reports')">ðŸ“ˆ Summary Report</button>
+    </div></div>
 
-  <div class="card">
-    <h3>📅 Today's Activities (Planned / To Complete Today — ${fmtShortDate(now)})</h3>
-    ${buildScheduleTable(todayList, "🎉 No activities scheduled or due today.")}
-  </div>
+    <div class="card" id="ganttContainer"></div>
 
-  <div class="card">
-    <h3>🌅 Tomorrow's Activities (Planned / To Complete Tomorrow — ${fmtShortDate(tmrw)})</h3>
-    ${buildScheduleTable(tomorrowList, "📭 No activities scheduled or due tomorrow.")}
-  </div>`;
+    <div class="card">
+      <h3>ðŸ“… My Today's Focus (${fmtShortDate(now)})</h3>
+      ${
+        todayList.length
+          ? `<div class="tablewrap"><table id="todayFocusTable">
+              <thead><tr>
+                <th>S.No</th>
+                <th>ðŸ“‚ Category</th>
+                <th>ðŸ“ Activity</th>
+                <th>ðŸ’¬ Latest Comment</th>
+                <th>âš¡ Action</th>
+              </tr></thead>
+              <tbody>${todayList
+                .map(
+                  (r, idx) => `<tr>
+                    <td>${idx + 1}</td>
+                    <td>${esc(r.activity_type)}</td>
+                    <td><strong>${esc(r.title)}</strong> ${statusBadge(r.status)}</td>
+                    <td>${esc(r.remarks || "-")}</td>
+                    <td><button class="primary" onclick="openUpdate('${r.id}')">âœï¸ Update / Chat</button></td>
+                  </tr>`
+                )
+                .join("")}</tbody>
+            </table></div>`
+          : `<p class="muted">ðŸŽ‰ No activities due or starting specifically today.</p>`
+      }
+    </div>`;
+
+  if (typeof renderGanttSection === "function") {
+    renderGanttSection();
+  }
 }
-
