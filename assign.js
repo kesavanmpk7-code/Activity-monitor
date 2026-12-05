@@ -16,16 +16,12 @@ async function renderAssign() {
 
 async function renderAssigned() {
   el("assigned").innerHTML = `<h2>&#128229; Assigned to Me / My Department</h2><div id="assignedList"></div>`;
-  const myDept = (currentProfile?.department || "").trim();
-  const filterOr = myDept
-    ? `assigned_to.eq.${currentUser.id},department.eq.${myDept}`
-    : `assigned_to.eq.${currentUser.id}`;
+  const myDept = (currentProfile?.department || "").trim().toLowerCase();
 
   const [{ data, error }, clarMap, profs] = await Promise.all([
     db.from("activities")
       .select("*")
       .eq("organization_id", currentProfile.organization_id)
-      .or(filterOr)
       .order("target_completion", { ascending: true }),
     fetchClarificationCounts(),
     usersForSelect()
@@ -35,8 +31,22 @@ async function renderAssigned() {
     el("assignedList").innerHTML = `<div class="card">&#9888;&#65039; ${esc(error.message)}</div>`;
     return;
   }
+
+  const filtered = (data || []).filter((r) => {
+    const isPersonalOwn = r.created_by === r.assigned_to;
+    if (isPersonalOwn && r.created_by !== currentUser.id) return false;
+
+    const actDept = (r.department || "").trim().toLowerCase();
+    return (
+      r.assigned_to === currentUser.id ||
+      (myDept && actDept === myDept) ||
+      actDept === "common" ||
+      actDept === "all"
+    );
+  });
+
   const userMap = Object.fromEntries((profs || []).map((u) => [u.id, u]));
-  el("assignedList").innerHTML = dynamicActivityTable(data || [], "assignedMeTable", clarMap, userMap);
+  el("assignedList").innerHTML = dynamicActivityTable(filtered, "assignedMeTable", clarMap, userMap);
 }
 
 async function renderByMe() {
