@@ -285,7 +285,6 @@ async function enterUserWorkspace(profile, openedByAdmin = false) {
     sidebar.classList.remove("hidden");
     sidebar.innerHTML = `
       <button class="nav active" data-page="dashboard" onclick="loadPage('dashboard')">&#128202; Dashboard</button>
-      <button class="nav" data-page="gantt" onclick="loadPage('gantt')">&#128197; Gantt Chart</button>
       <button class="nav" data-page="own" onclick="loadPage('own')">&#128221; My Own Activities</button>
       <button class="nav" data-page="assign" onclick="loadPage('assign')">&#128228; Assign Work</button>
       <button class="nav" data-page="assigned" onclick="loadPage('assigned')">&#128229; Assigned to Me</button>
