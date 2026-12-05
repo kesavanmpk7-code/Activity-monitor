@@ -44,12 +44,12 @@ function renderGanttSection() {
     const eMid = new Date(eDate.getFullYear(), eDate.getMonth(), eDate.getDate());
     const totalSpanDays = Math.max(1, Math.round((eMid - sMid) / 86400000) + 1);
 
-    let runnerEmoji = "&#127939;";
+    let runnerEmoji = "&#128694;&#8205;&#10145;&#65039;"; // walking person facing right, toward target date
     if (r.status === "Closed/Approved") runnerEmoji = "&#127937;";
     else if (r.status === "Completed - Awaiting Review" || r.status === "Completed \u2013 Awaiting Review") runnerEmoji = "&#128309;";
     else if (r.status === "On Hold") runnerEmoji = "&#9208;&#65039;";
     else if (todayMidnight > eMid) runnerEmoji = "&#128680;";
-    else if (r.status === "Not Started") runnerEmoji = "&#128694;";
+    else if (r.status === "Not Started") runnerEmoji = "&#128694;&#8205;&#10145;&#65039;";
 
     let activeEmojiDateMid = todayMidnight.getTime();
     if (r.status === "Closed/Approved" || r.status === "Completed - Awaiting Review" || r.status === "Completed \u2013 Awaiting Review") {
