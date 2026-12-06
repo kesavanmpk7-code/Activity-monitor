@@ -1,353 +1,488 @@
 
-window._selectedAdminOrgId = null;
+/* =========================================================
+   STANDARD PLANNER - ADMINISTRATOR CONSOLE
+   User creation: create-org-user Edge Function
+   Password reset: reset-employee-password Edge Function
+   ========================================================= */
+
+window._selectedAdminOrgId = window._selectedAdminOrgId || null;
+
+/* -------------------- HELPERS -------------------- */
+
+function adminRole() {
+  return String(window.adminProfile?.role || "").toLowerCase();
+}
+
+function adminIsMaster() {
+  return adminRole() === "master";
+}
+
+function adminIsAuthorized() {
+  return window.isAdminSession === true &&
+    ["master", "organization_admin"].includes(adminRole());
+}
+
+function adminCurrentId() {
+  return window.adminProfile?.id || currentUser?.id || null;
+}
+
+function adminSafeError(error) {
+  return error?.message || String(error || "Unknown error");
+}
+
+/* -------------------- RENDER ADMIN CONSOLE -------------------- */
 
 async function renderAdminConsole() {
   const container = el("adminConsole");
   if (!container) return;
 
-  container.innerHTML = `<div class="card">&#9203; Loading Administrator Console...</div>`;
-
-  const adminId = window.adminProfile?.id || currentUser?.id;
-
-  let query = db.from("organizations").select("*").order("created_at", { ascending: true });
-  if (window.adminProfile?.role !== "master" && adminId) {
-    query = query.eq("created_by", adminId);
-  }
-
-  const { data: orgs, error } = await query;
-  if (error) {
-    container.innerHTML = `<div class="card">&#9888;&#65039; Error loading organizations: ${esc(error.message)}</div>`;
+  if (!adminIsAuthorized()) {
+    container.innerHTML =
+      '<div class="card">Administrator access required.</div>';
     return;
   }
 
-  const orgList = orgs || [];
-  if (!window._selectedAdminOrgId && orgList.length > 0) {
-    window._selectedAdminOrgId = orgList[0].id;
-  }
+  container.innerHTML =
+    '<div class="card">&#9203; Loading Administrator Console...</div>';
 
-  const selectedOrg = orgList.find((o) => o.id === window._selectedAdminOrgId) || null;
+  const adminId = adminCurrentId();
 
-  let orgDetailsHtml = "";
+  try {
+    let query = db
+      .from("organizations")
+      .select("*")
+      .order("created_at", { ascending: true });
 
-  if (selectedOrg) {
-    const [
-      { data: users, error: uErr },
-      { data: depts },
-      { data: activityTypes, error: activityTypesError }
-    ] = await Promise.all([
-      db.from("profiles").select("*")
-        .eq("organization_id", selectedOrg.id)
-        .order("created_at", { ascending: true }),
+    if (!adminIsMaster()) {
+      query = query.eq("created_by", adminId);
+    }
 
-      db.from("departments").select("*")
-        .eq("organization_id", selectedOrg.id)
-        .order("name", { ascending: true }),
+    const { data: orgs, error } = await query;
 
-      db.from("activity_types").select("id,name,description,active")
-        .eq("organization_id", selectedOrg.id)
-        .order("name")
-    ]);
+    if (error) throw error;
 
-    const deptList = depts || [];
-    const activeDepts = deptList.filter((d) => d.active);
+    const orgList = orgs || [];
 
-    const deptDropdownHtml = activeDepts.length > 0
-      ? `<select id="adm_u_dept">
-           <option value="">-- Select Department --</option>
-           ${activeDepts.map((d) => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join("")}
-         </select>`
-      : `<input id="adm_u_dept" placeholder="Add departments in Department Master first" />`;
+    if (
+      !window._selectedAdminOrgId ||
+      !orgList.some(o => o.id === window._selectedAdminOrgId)
+    ) {
+      window._selectedAdminOrgId =
+        orgList.length ? orgList[0].id : null;
+    }
 
-    const activityTypeMasterHtml = `
-      <div class="card" id="activityTypeMaster" style="border-left:4px solid #7c3aed;">
-        <h3>&#128203; Activity Type Master — "${esc(selectedOrg.name)}"</h3>
-        <p class="muted">Create and maintain activity types here. Active types appear in both Own Activity and Assign Work forms. Select the organization above before adding types.</p>
+    const selectedOrg =
+      orgList.find(o => o.id === window._selectedAdminOrgId) || null;
 
-        ${activityTypesError ? `<p class="danger">Unable to load activity types: ${esc(activityTypesError.message)}</p>` : ""}
+    let orgDetailsHtml = "";
 
-        <div class="formgrid">
-          <div class="field">
-            <label>Activity Type Name*</label>
-            <input id="adm_typeName" maxlength="100" placeholder="e.g. Quality, Maintenance, EOHS" />
-          </div>
-          <div class="field">
-            <label>Description</label>
-            <input id="adm_typeDesc" maxlength="250" placeholder="Optional description" />
-          </div>
-        </div><br>
+    if (selectedOrg) {
+      const [
+        usersResult,
+        deptsResult,
+        typesResult
+      ] = await Promise.all([
+        db.from("profiles")
+          .select("*")
+          .eq("organization_id", selectedOrg.id)
+          .order("created_at", { ascending: true }),
 
-        <button type="button" class="primary" onclick="adminCreateActivityType('${selectedOrg.id}')">Add Activity Type</button>
-        <button type="button" onclick="renderAdminConsole()">Refresh Types</button>
+        db.from("departments")
+          .select("*")
+          .eq("organization_id", selectedOrg.id)
+          .order("name", { ascending: true }),
 
-        <div class="tablewrap" style="margin-top:12px">
-          <table>
-            <thead>
-              <tr>
-                <th>Activity Type</th>
-                <th>Description</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(activityTypes || []).map(t => `
-                <tr>
-                  <td>${esc(t.name)}</td>
-                  <td>${esc(t.description || "-")}</td>
-                  <td>${t.active ? "Active" : "Inactive"}</td>
-                  <td>
-                    <button type="button" onclick="adminToggleActivityType('${t.id}',${!t.active})">
-                      ${t.active ? "Deactivate" : "Activate"}
-                    </button>
-                  </td>
-                </tr>
-              `).join("") || '<tr><td colspan="4">No activity types created yet.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
-      </div>`;
+        db.from("activity_types")
+          .select("id,name,description,active")
+          .eq("organization_id", selectedOrg.id)
+          .order("name")
+      ]);
 
-    if (uErr) {
-      orgDetailsHtml = activityTypeMasterHtml +
-        `<div class="card">&#9888;&#65039; Error loading users: ${esc(uErr.message)}</div>`;
-    } else {
-      orgDetailsHtml = activityTypeMasterHtml + `
-        <div class="card" style="border-left:4px solid #0d9488;">
-          <h3>&#127981; Department Master &mdash; "${esc(selectedOrg.name)}"</h3>
-          <p class="muted">Create departments separately for <strong>${esc(selectedOrg.name)}</strong>. They will appear as a dropdown list when adding users or creating activities.</p><br>
+      const users = usersResult.data || [];
+      const deptList = deptsResult.data || [];
+      const activityTypes = typesResult.data || [];
+
+      const activeDepts = deptList.filter(d => d.active !== false);
+
+      const deptDropdownHtml = activeDepts.length
+        ? `<select id="adm_u_dept">
+             <option value="">-- Select Department --</option>
+             ${activeDepts.map(d =>
+               `<option value="${esc(d.name)}">${esc(d.name)}</option>`
+             ).join("")}
+           </select>`
+        : `<input id="adm_u_dept" placeholder="Add departments in Department Master first">`;
+
+      const activityTypeMasterHtml = `
+        <div class="card" id="activityTypeMaster"
+          style="border-left:4px solid #7c3aed;">
+
+          <h3>&#128203; Activity Type Master —
+            "${esc(selectedOrg.name)}"</h3>
+
+          ${typesResult.error
+            ? `<p class="danger">Unable to load activity types:
+                ${esc(typesResult.error.message)}</p>`
+            : ""}
 
           <div class="formgrid">
             <div class="field">
-              <label>&#127981; Department Name*</label>
-              <input id="adm_newDeptName" placeholder="e.g. Production, Quality, Maintenance" />
+              <label>Activity Type Name*</label>
+              <input id="adm_typeName" maxlength="100"
+                placeholder="e.g. Quality, Maintenance, EOHS">
+            </div>
+
+            <div class="field">
+              <label>Description</label>
+              <input id="adm_typeDesc" maxlength="250"
+                placeholder="Optional description">
             </div>
           </div><br>
 
-          <button type="button" class="primary" onclick="adminCreateDepartment('${selectedOrg.id}')">
-            &#10133; Add Department
+          <button type="button" class="primary"
+            onclick="adminCreateActivityType('${selectedOrg.id}')">
+            Add Activity Type
           </button>
 
-          <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;">
-            ${
-              deptList.map((d) => `
-                <span style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border:1px solid #cbd5e1;padding:5px 10px;border-radius:999px;font-size:0.85rem;">
-                  <strong>${esc(d.name)}</strong>
-                  <button type="button" onclick="adminDeleteDepartment('${d.id}', '${esc(d.name)}')" style="border:none;background:transparent;color:#dc2626;padding:0 4px;cursor:pointer;font-weight:bold;" title="Remove Department">&#10005;</button>
-                </span>
-              `).join("") || `<span class="muted">No departments added for this organization yet.</span>`
-            }
-          </div>
-        </div>
+          <button type="button" onclick="renderAdminConsole()">
+            Refresh Types
+          </button>
 
-        <div class="card" style="border-left:4px solid #1e3a8a;">
-          <h3>&#10133; Create User in "${esc(selectedOrg.name)}"</h3>
-          <p class="muted">User ID, Full Name and Password are mandatory. Mail ID is optional. Users sign in using Company ID + User ID + Password.</p><br>
+          <div class="tablewrap" style="margin-top:12px">
+            <table>
+              <thead>
+                <tr>
+                  <th>Activity Type</th>
+                  <th>Description</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${activityTypes.map(t => `
+                  <tr>
+                    <td>${esc(t.name)}</td>
+                    <td>${esc(t.description || "-")}</td>
+                    <td>${t.active ? "Active" : "Inactive"}</td>
+                    <td>
+                      <button type="button"
+                        onclick="adminToggleActivityType(
+                          '${t.id}', ${!t.active}
+                        )">
+                        ${t.active ? "Deactivate" : "Activate"}
+                      </button>
+                    </td>
+                  </tr>
+                `).join("") ||
+                '<tr><td colspan="4">No activity types created yet.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+
+      const departmentMasterHtml = `
+        <div class="card" style="border-left:4px solid #0d9488;">
+          <h3>&#127981; Department Master —
+            "${esc(selectedOrg.name)}"</h3>
 
           <div class="formgrid">
             <div class="field">
-              <label>&#127380; User ID (Defined by Administrator)*</label>
-              <input id="adm_u_loginId" placeholder="e.g. EMP01" />
+              <label>Department Name*</label>
+              <input id="adm_newDeptName"
+                placeholder="Production, Quality, Maintenance">
+            </div>
+          </div><br>
+
+          <button type="button" class="primary"
+            onclick="adminCreateDepartment('${selectedOrg.id}')">
+            Add Department
+          </button>
+
+          <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;">
+            ${deptList.map(d => `
+              <span style="display:inline-flex;align-items:center;gap:6px;
+                background:#f1f5f9;border:1px solid #cbd5e1;
+                padding:5px 10px;border-radius:999px;font-size:.85rem;">
+                <strong>${esc(d.name)}</strong>
+                <button type="button"
+                  onclick="adminDeleteDepartment('${d.id}')"
+                  style="color:#dc2626;border:none;background:transparent;">
+                  &#10005;
+                </button>
+              </span>
+            `).join("") ||
+            '<span class="muted">No departments added yet.</span>'}
+          </div>
+        </div>`;
+
+      const createUserHtml = `
+        <div class="card" style="border-left:4px solid #1e3a8a;">
+          <h3>&#10133; Create User in "${esc(selectedOrg.name)}"</h3>
+
+          <p class="muted">
+            User ID, Full Name and Email are mandatory.
+            A temporary password will be generated automatically.
+          </p>
+
+          <div class="formgrid">
+            <div class="field">
+              <label>User ID*</label>
+              <input id="adm_u_loginId" maxlength="50"
+                placeholder="e.g. EMP01">
             </div>
 
             <div class="field">
-              <label>&#128100; Full Name*</label>
-              <input id="adm_u_fullName" placeholder="e.g. Karthik Raja" />
+              <label>Full Name*</label>
+              <input id="adm_u_fullName"
+                placeholder="e.g. Karthik Raja">
             </div>
 
             <div class="field">
-              <label>&#128273; Password*</label>
-              <input id="adm_u_password" type="password" minlength="6" required autocomplete="new-password" placeholder="Set initial password (minimum 6 characters)" />
+              <label>Email*</label>
+              <input id="adm_u_email" type="email"
+                placeholder="e.g. employee@company.com">
             </div>
 
             <div class="field">
-              <label>&#128231; Mail ID (Optional)</label>
-              <input id="adm_u_email" type="email" placeholder="e.g. karthik@company.com" />
-            </div>
-
-            <div class="field">
-              <label>&#127981; Department</label>
+              <label>Department</label>
               ${deptDropdownHtml}
             </div>
           </div><br>
 
-          <button type="button" class="primary" onclick="adminCreateOrgUser('${selectedOrg.id}')">
-            &#128190; Add User to Organization
+          <button type="button" class="primary"
+            onclick="adminCreateOrgUser('${selectedOrg.id}')">
+            &#128190; Create User
           </button>
-        </div>
+        </div>`;
 
+      const usersHtml = `
         <div class="card tablewrap">
-          <h3>&#128101; Users in ${esc(selectedOrg.name)} (${(users || []).length})</h3>
+          <h3>&#128101; Users in ${esc(selectedOrg.name)}
+            (${users.length})</h3>
+
+          ${usersResult.error
+            ? `<p class="danger">${esc(usersResult.error.message)}</p>`
+            : ""}
 
           <table>
             <thead>
               <tr>
-                <th>&#127380; User ID</th>
-                <th>&#128100; Full Name</th>
-                <th>&#128231; Mail ID</th>
-                <th>&#127981; Department</th>
-                <th>&#128197; Joined Date</th>
-                <th>&#128202; Status</th>
-                <th>&#9889; Actions</th>
+                <th>User ID</th>
+                <th>Full Name</th>
+                <th>Email</th>
+                <th>Department</th>
+                <th>Joined Date</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
 
             <tbody>
-              ${
-                (users || []).map((u) => {
-                  const adminRole = String(window.adminProfile?.role || "").toLowerCase();
-                  const targetRole = String(u.role || "").toLowerCase();
+              ${users.map(u => {
+                const targetRole =
+                  String(u.role || "").toLowerCase();
 
-                  const canResetPassword =
-                    targetRole !== "master" &&
+                const canReset =
+                  targetRole !== "master" &&
+                  (
+                    adminIsMaster() ||
                     (
-                      adminRole === "master" ||
-                      (
-                        adminRole === "organization_admin" &&
-                        ["employee", "manager"].includes(targetRole)
+                      adminRole() === "organization_admin" &&
+                      ["employee", "manager"].includes(targetRole)
+                    )
+                  );
+
+                return `
+                  <tr>
+                    <td><strong>${esc(u.login_id || "-")}</strong></td>
+                    <td>${esc(u.full_name || "-")}</td>
+                    <td>${esc(
+                      u.email &&
+                      !String(u.email).endsWith(
+                        "@accounts.standardplanner.com"
                       )
-                    );
+                        ? u.email
+                        : "Not provided"
+                    )}</td>
+                    <td>${esc(u.department || "-")}</td>
+                    <td>${typeof fmtShortDate === "function"
+                      ? fmtShortDate(u.created_at)
+                      : "-"}</td>
+                    <td>
+                      ${u.active
+                        ? '<span class="badge badge-green">Active</span>'
+                        : '<span class="badge badge-red">Inactive</span>'}
+                    </td>
+                    <td>
+                      <div class="row" style="gap:6px;flex-wrap:wrap;">
 
-                  return `
-                    <tr>
-                      <td><strong><code>${esc(u.login_id || "-")}</code></strong></td>
-                      <td>${esc(u.full_name || "-")}</td>
-                      <td>${esc(u.email && !String(u.email).endsWith("@accounts.standardplanner.com") ? u.email : "Not provided")}</td>
-                      <td>${esc(u.department || "-")}</td>
-                      <td>${fmtShortDate(u.created_at)}</td>
-                      <td>
-                        ${u.active
-                          ? '<span class="badge badge-green">&#128994; Active</span>'
-                          : '<span class="badge badge-red">&#128308; Inactive</span>'}
-                      </td>
-                      <td>
-                        <div class="row" style="gap:6px;flex-wrap:wrap;">
-                          <button type="button" class="primary" onclick="adminOpenUserWorkspace('${u.id}')">
-                            &#128640; Open User
-                          </button>
+                        <button type="button" class="primary"
+                          onclick="adminOpenUserWorkspace('${u.id}')">
+                          Open User
+                        </button>
 
-                          <button type="button" onclick="adminToggleUserStatus('${u.id}', ${!u.active})">
-                            ${u.active ? "&#128683; Deactivate" : "&#9989; Activate"}
-                          </button>
+                        <button type="button"
+                          onclick="adminToggleUserStatus(
+                            '${u.id}', ${!u.active}
+                          )">
+                          ${u.active ? "Deactivate" : "Activate"}
+                        </button>
 
-                          ${canResetPassword ? `
-                            <button type="button"
-                              style="background:#dbeafe;color:#1d4ed8;border-color:#93c5fd;"
-                              onclick="adminResetEmployeePassword('${u.id}')">
-                              &#128273; Reset Password
-                            </button>
-                          ` : ""}
-
+                        ${canReset ? `
                           <button type="button"
-                            style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;"
-                            onclick="adminDeleteOrgUser('${u.id}', '${esc(u.full_name || u.login_id)}')">
-                            &#128465;&#65039; Delete
+                            onclick="adminResetEmployeePassword('${u.id}')">
+                            Reset Password
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  `;
-                }).join("") || `<tr><td colspan="7">&#128237; No users added to this organization yet.</td></tr>`
-              }
+                        ` : ""}
+
+                        <button type="button"
+                          onclick="adminDeleteOrgUser(
+                            '${u.id}', '${esc(u.full_name || u.login_id || "user")}'
+                          )">
+                          Delete
+                        </button>
+
+                      </div>
+                    </td>
+                  </tr>`;
+              }).join("") ||
+              '<tr><td colspan="7">No users added yet.</td></tr>'}
             </tbody>
           </table>
-        </div>
-      `;
+        </div>`;
+
+      orgDetailsHtml =
+        activityTypeMasterHtml +
+        departmentMasterHtml +
+        createUserHtml +
+        usersHtml;
     }
-  }
 
-  container.innerHTML = `
-    <h2>&#128737;&#65039; Administrator Console &mdash; Organizations &amp; Users</h2>
+    container.innerHTML = `
+      <h2>&#128737;&#65039; Administrator Console —
+        Organizations &amp; Users</h2>
 
-    <div class="card" style="border-left:4px solid #2563eb;">
-      <h3>&#127970; Create New Organization</h3>
+      <div class="card" style="border-left:4px solid #2563eb;">
+        <h3>&#127970; Create New Organization</h3>
 
-      <div class="formgrid">
-        <div class="field">
-          <label>&#127970; Organization / Company Name*</label>
-          <input id="adm_orgName" placeholder="e.g. Sri Murugan Industries" />
-        </div>
+        <div class="formgrid">
+          <div class="field">
+            <label>Organization / Company Name*</label>
+            <input id="adm_orgName"
+              placeholder="e.g. Sri Murugan Industries">
+          </div>
 
-        <div class="field">
-          <label>&#128273; Organization Code / Slug*</label>
-          <input id="adm_orgSlug" placeholder="e.g. smi-tn" />
-        </div>
-      </div><br>
+          <div class="field">
+            <label>Organization Code / Slug*</label>
+            <input id="adm_orgSlug"
+              placeholder="e.g. smi-tn">
+          </div>
+        </div><br>
 
-      <button type="button" class="primary" onclick="adminCreateOrganization()">
-        &#10133; Create Organization
-      </button>
-    </div>
+        <button type="button" class="primary"
+          onclick="adminCreateOrganization()">
+          Create Organization
+        </button>
+      </div>
 
-    <div class="card tablewrap">
-      <h3>&#128203; My Created Organizations (${orgList.length})</h3>
+      <div class="card tablewrap">
+        <h3>&#128203; My Created Organizations (${orgList.length})</h3>
 
-      <table>
-        <thead>
-          <tr>
-            <th>&#127970; Organization Name</th>
-            <th>&#128273; Code / Slug</th>
-            <th>&#128197; Created Date</th>
-            <th>&#128202; Status</th>
-            <th>&#9889; Select / Control</th>
-          </tr>
-        </thead>
+        <table>
+          <thead>
+            <tr>
+              <th>Organization Name</th>
+              <th>Code / Slug</th>
+              <th>Created Date</th>
+              <th>Status</th>
+              <th>Control</th>
+            </tr>
+          </thead>
 
-        <tbody>
-          ${
-            orgList.map((o) => {
-              const isSelected = o.id === window._selectedAdminOrgId;
+          <tbody>
+            ${orgList.map(o => {
+              const selected =
+                o.id === window._selectedAdminOrgId;
 
-              return `<tr style="${isSelected ? "background:#eff6ff;" : ""}">
-                <td><strong>${esc(o.name)}</strong></td>
-                <td><code>${esc(o.login_name)}</code></td>
-                <td>${fmtShortDate(o.created_at)}</td>
-                <td>
-                  ${o.active
-                    ? '<span class="badge badge-green">&#128994; Active</span>'
-                    : '<span class="badge badge-red">&#128308; Inactive</span>'}
-                </td>
-                <td>
-                  <div class="row" style="gap:6px;flex-wrap:nowrap;">
-                    <button type="button" class="${isSelected ? "primary" : ""}" onclick="selectAdminOrganization('${o.id}')">
-                      ${isSelected ? "&#128194; Managing" : "&#128101; Manage"}
+              return `
+                <tr style="${selected ? "background:#eff6ff;" : ""}">
+                  <td><strong>${esc(o.name)}</strong></td>
+                  <td>${esc(o.login_name)}</td>
+                  <td>${typeof fmtShortDate === "function"
+                    ? fmtShortDate(o.created_at)
+                    : "-"}</td>
+                  <td>${o.active ? "Active" : "Inactive"}</td>
+                  <td>
+                    <button type="button"
+                      class="${selected ? "primary" : ""}"
+                      onclick="selectAdminOrganization('${o.id}')">
+                      ${selected ? "Managing" : "Manage"}
                     </button>
 
-                    <button type="button" onclick="adminToggleOrganization('${o.id}', ${!o.active})">
+                    <button type="button"
+                      onclick="adminToggleOrganization(
+                        '${o.id}', ${!o.active}
+                      )">
                       ${o.active ? "Deactivate" : "Activate"}
                     </button>
 
-                    <button type="button" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;" onclick="adminDeleteOrganization('${o.id}', '${esc(o.name)}')">
-                      &#128465;&#65039; Delete
+                    <button type="button"
+                      onclick="adminDeleteOrganization(
+                        '${o.id}', '${esc(o.name)}'
+                      )">
+                      Delete
                     </button>
-                  </div>
-                </td>
-              </tr>`;
-            }).join("") || `<tr><td colspan="5">&#128237; No organizations created yet. Create your first organization above.</td></tr>`
-          }
-        </tbody>
-      </table>
-    </div>
+                  </td>
+                </tr>`;
+            }).join("") ||
+            '<tr><td colspan="5">No organizations created yet.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
 
-    ${orgDetailsHtml}
-  `;
+      ${orgDetailsHtml}
+    `;
+
+  } catch (error) {
+    console.error("Admin console error:", error);
+    container.innerHTML =
+      `<div class="card danger">
+        Error loading administrator console:
+        ${esc(adminSafeError(error))}
+      </div>`;
+  }
 }
+
+/* -------------------- SELECT ORGANIZATION -------------------- */
 
 function selectAdminOrganization(orgId) {
   window._selectedAdminOrgId = orgId;
   renderAdminConsole();
 }
 
+/* -------------------- CREATE ORGANIZATION -------------------- */
+
 async function adminCreateOrganization() {
+  if (!adminIsAuthorized()) {
+    toast("Administrator access required.");
+    return;
+  }
+
   const name = (el("adm_orgName")?.value || "").trim();
   const rawSlug = (el("adm_orgSlug")?.value || "").trim();
-  const adminId = window.adminProfile?.id || currentUser?.id;
+  const adminId = adminCurrentId();
 
   if (!name || !rawSlug) {
-    toast("Organization Name and Code/Slug are required");
+    toast("Organization Name and Code are required.");
     return;
   }
 
   const slug = rawSlug.toLowerCase().replace(/\s+/g, "-");
+
+  if (!/^[a-z0-9-]+$/.test(slug)) {
+    toast("Use only letters, numbers and hyphens in organization code.");
+    return;
+  }
 
   const { data, error } = await db
     .from("organizations")
@@ -362,17 +497,22 @@ async function adminCreateOrganization() {
     .single();
 
   if (error) {
-    toast("Error: " + error.message);
+    toast("Organization creation failed: " + error.message);
     return;
   }
 
   window._selectedAdminOrgId = data.id;
-  toast("Organization created: " + name);
+  toast("Organization created successfully.");
   renderAdminConsole();
 }
 
+/* -------------------- TOGGLE ORGANIZATION -------------------- */
+
 async function adminToggleOrganization(orgId, makeActive) {
-  const { error } = await db.from("organizations")
+  if (!adminIsAuthorized()) return;
+
+  const { error } = await db
+    .from("organizations")
     .update({ active: makeActive })
     .eq("id", orgId);
 
@@ -381,132 +521,507 @@ async function adminToggleOrganization(orgId, makeActive) {
     return;
   }
 
-  toast(makeActive ? "Organization activated" : "Organization deactivated");
+  toast(makeActive
+    ? "Organization activated."
+    : "Organization deactivated.");
+
   renderAdminConsole();
 }
 
-/**
- * Require the currently signed-in administrator to re-enter their password
- * before destructive operations.
- */
-function adminConfirmPassword(actionLabel) {
-  return new Promise((resolve) => {
-    const adminProfile = window.adminProfile;
+/* -------------------- CONFIRM ADMIN PASSWORD -------------------- */
 
-    if (!window.isAdminSession || !adminProfile ||
-        !["master", "organization_admin"].includes(String(adminProfile.role || "").toLowerCase())) {
-      toast("An active administrator session is required for this operation.");
+function adminConfirmPassword(actionLabel) {
+  return new Promise(resolve => {
+    if (!adminIsAuthorized()) {
+      toast("Administrator access required.");
       resolve(false);
       return;
     }
 
     const overlay = document.createElement("div");
-    overlay.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.62);display:flex;align-items:center;justify-content:center;padding:16px;";
+
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:100000;" +
+      "background:rgba(15,23,42,.62);display:flex;" +
+      "align-items:center;justify-content:center;padding:16px;";
 
     overlay.innerHTML = `
-      <div role="dialog" aria-modal="true" aria-labelledby="adminDeleteAuthTitle" style="background:#fff;color:#111827;width:min(420px,100%);padding:22px;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);">
-        <h3 id="adminDeleteAuthTitle" style="margin:0 0 8px;">Administrator confirmation required</h3>
-        <p style="margin:0 0 14px;color:#475569;">Enter your administrator password to ${esc(actionLabel)}. This is verified securely by Supabase.</p>
+      <div style="background:#fff;color:#111827;width:min(420px,100%);
+        padding:22px;border-radius:14px;">
+
+        <h3>Administrator confirmation required</h3>
+
+        <p>Enter your password to ${esc(actionLabel)}.</p>
 
         <form>
-          <label for="adminDeleteConfirmPassword" style="display:block;margin-bottom:6px;font-weight:600;">Administrator Password*</label>
-          <input id="adminDeleteConfirmPassword" type="password" required autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd5e1;border-radius:8px;" />
+          <label>Administrator Password*</label>
+          <input id="adminConfirmPasswordInput"
+            type="password" required autocomplete="current-password"
+            style="width:100%;box-sizing:border-box;padding:11px;">
 
-          <p class="admin-delete-auth-error" role="alert" style="display:none;color:#b91c1c;margin:9px 0 0;"></p>
+          <p class="admin-confirm-error"
+            style="display:none;color:#b91c1c;"></p>
 
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
-            <button type="button" class="admin-delete-auth-cancel">Cancel</button>
-            <button type="submit" class="primary admin-delete-auth-submit">Verify &amp; Continue</button>
+            <button type="button" class="admin-confirm-cancel">
+              Cancel
+            </button>
+            <button type="submit" class="primary admin-confirm-submit">
+              Verify
+            </button>
           </div>
         </form>
       </div>`;
 
-    const close = (result) => {
+    const close = result => {
       overlay.remove();
       resolve(result);
     };
 
-    overlay.addEventListener("click", (event) => {
+    overlay.addEventListener("click", event => {
       if (event.target === overlay) close(false);
     });
 
-    overlay.querySelector(".admin-delete-auth-cancel")
+    overlay.querySelector(".admin-confirm-cancel")
       .addEventListener("click", () => close(false));
 
-    overlay.querySelector("form").addEventListener("submit", async (event) => {
-      event.preventDefault();
+    overlay.querySelector("form")
+      .addEventListener("submit", async event => {
+        event.preventDefault();
 
-      const input = overlay.querySelector("#adminDeleteConfirmPassword");
-      const errorEl = overlay.querySelector(".admin-delete-auth-error");
-      const submit = overlay.querySelector(".admin-delete-auth-submit");
-      const password = input.value;
+        const input =
+          overlay.querySelector("#adminConfirmPasswordInput");
+        const errorEl =
+          overlay.querySelector(".admin-confirm-error");
+        const submit =
+          overlay.querySelector(".admin-confirm-submit");
 
-      if (!password) {
-        errorEl.textContent = "Administrator password is required.";
-        errorEl.style.display = "block";
-        return;
-      }
+        submit.disabled = true;
+        submit.textContent = "Verifying...";
 
-      submit.disabled = true;
-      submit.textContent = "Verifying...";
-      errorEl.style.display = "none";
+        try {
+          const { data, error } = await db.auth.getUser();
+          const signedUser = data?.user;
 
-      try {
-        const { data: sessionData, error: sessionError } = await db.auth.getUser();
-        const signedInAdmin = sessionData?.user;
+          if (
+            error ||
+            !signedUser ||
+            signedUser.id !== adminCurrentId() ||
+            !signedUser.email
+          ) {
+            throw new Error("Administrator session could not be verified.");
+          }
 
-        if (sessionError || !signedInAdmin ||
-            signedInAdmin.id !== adminProfile.id || !signedInAdmin.email) {
-          throw new Error("Administrator session could not be verified. Sign in again as Administrator.");
+          const { data: verified, error: verifyError } =
+            await db.auth.signInWithPassword({
+              email: signedUser.email,
+              password: input.value
+            });
+
+          if (
+            verifyError ||
+            verified?.user?.id !== signedUser.id
+          ) {
+            throw new Error("Incorrect administrator password.");
+          }
+
+          close(true);
+
+        } catch (error) {
+          errorEl.textContent = adminSafeError(error);
+          errorEl.style.display = "block";
+          input.value = "";
+          input.focus();
+          submit.disabled = false;
+          submit.textContent = "Verify";
         }
-
-        const { data: verified, error: verifyError } = await db.auth.signInWithPassword({
-          email: signedInAdmin.email,
-          password
-        });
-
-        if (verifyError || !verified?.user || verified.user.id !== signedInAdmin.id) {
-          throw new Error("Incorrect administrator password.");
-        }
-
-        close(true);
-
-      } catch (error) {
-        errorEl.textContent = error.message || "Password verification failed.";
-        errorEl.style.display = "block";
-        input.value = "";
-        input.focus();
-        submit.disabled = false;
-        submit.textContent = "Verify & Continue";
-      }
-    });
+      });
 
     document.body.appendChild(overlay);
-    overlay.querySelector("#adminDeleteConfirmPassword").focus();
+    overlay.querySelector("#adminConfirmPasswordInput").focus();
   });
 }
 
+/* -------------------- DELETE ORGANIZATION -------------------- */
+
 async function adminDeleteOrganization(orgId, orgName) {
-  if (!confirm("Permanently delete organization " + orgName + " and all its users, departments, and activities? This cannot be undone.")) {
+  if (!adminIsAuthorized()) return;
+
+  if (!confirm(
+    "Permanently delete organization " + orgName +
+    " and its users, departments and activities? This cannot be undone."
+  )) return;
+
+  if (!(await adminConfirmPassword(
+    "permanently delete organization " + orgName
+  ))) return;
+
+  try {
+    const tables = [
+      "activity_history",
+      "activity_clarifications",
+      "activities",
+      "activity_types",
+      "departments",
+      "profiles"
+    ];
+
+    for (const table of tables) {
+      const { error } = await db
+        .from(table)
+        .delete()
+        .eq("organization_id", orgId);
+
+      if (error) {
+        throw new Error(
+          "Unable to delete from " + table + ": " + error.message
+        );
+      }
+    }
+
+    const { error } = await db
+      .from("organizations")
+      .delete()
+      .eq("id", orgId);
+
+    if (error) throw error;
+
+    window._selectedAdminOrgId = null;
+
+    toast("Organization deleted.");
+    renderAdminConsole();
+
+  } catch (error) {
+    toast("Organization deletion failed: " + adminSafeError(error));
+  }
+}
+
+/* -------------------- CREATE USER -------------------- */
+
+async function adminCreateOrgUser(orgId) {
+  if (!adminIsAuthorized()) {
+    toast("Administrator access required.");
     return;
   }
 
-  if (!(await adminConfirmPassword("permanently delete organization " + orgName))) return;
+  const loginId = (el("adm_u_loginId")?.value || "").trim();
+  const fullName = (el("adm_u_fullName")?.value || "").trim();
+  const email = (el("adm_u_email")?.value || "").trim().toLowerCase();
+  const department = (el("adm_u_dept")?.value || "").trim();
 
-  await db.from("activity_history").delete().eq("organization_id", orgId);
-  await db.from("activity_clarifications").delete().eq("organization_id", orgId);
-  await db.from("activities").delete().eq("organization_id", orgId);
-  await db.from("activity_types").delete().eq("organization_id", orgId);
-  await db.from("departments").delete().eq("organization_id", orgId);
-  await db.from("profiles").delete().eq("organization_id", orgId);
+  if (!loginId || !fullName || !email) {
+    toast("User ID, Full Name and Email are required.");
+    return;
+  }
 
-  const { data, error } = await db
-    .from("organizations")
-    .delete()
-    .eq("id", orgId)
-    .select();
+  if (!/^[A-Za-z0-9._-]{2,50}$/.test(loginId)) {
+    toast("Invalid User ID format.");
+    return;
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    toast("Enter a valid email address.");
+    return;
+  }
+
+  if (!confirm("Create user " + fullName + "?")) return;
+
+  try {
+    const { data, error } = await db.functions.invoke(
+      "create-org-user",
+      {
+        body: {
+          organization_id: orgId,
+          login_id: loginId,
+          full_name: fullName,
+          email,
+          department: department || null,
+          role: "employee"
+        }
+      }
+    );
+
+    if (error) throw error;
+
+    if (!data || data.success !== true) {
+      throw new Error(data?.error || "User creation failed.");
+    }
+
+    if (!data.temporary_password) {
+      throw new Error(
+        "User created but temporary password was not returned. Contact administrator."
+      );
+    }
+
+    alert(
+      "USER CREATED SUCCESSFULLY\n\n" +
+      "User ID: " + loginId + "\n" +
+      "Full Name: " + fullName + "\n" +
+      "Email: " + email + "\n" +
+      "Temporary Password: " + data.temporary_password +
+      "\n\nShare these credentials securely with the employee."
+    );
+
+    toast("User created successfully.");
+    renderAdminConsole();
+
+  } catch (error) {
+    console.error("Create user error:", error);
+    toast("User creation failed: " + adminSafeError(error));
+  }
+}
+
+/* -------------------- CREATE DEPARTMENT -------------------- */
+
+async function adminCreateDepartment(orgId) {
+  if (!adminIsAuthorized()) return;
+
+  const name = (el("adm_newDeptName")?.value || "").trim();
+
+  if (!name) {
+    toast("Enter department name.");
+    return;
+  }
+
+  const { error } = await db
+    .from("departments")
+    .insert({
+      organization_id: orgId,
+      name,
+      active: true
+    });
 
   if (error) {
-    toast("Cannot delete organization: " + error.message);
+    toast("Department creation failed: " + error.message);
     return;
-    
+  }
+
+  toast("Department created.");
+  renderAdminConsole();
+}
+
+/* -------------------- DELETE DEPARTMENT -------------------- */
+
+async function adminDeleteDepartment(deptId) {
+  if (!adminIsAuthorized()) return;
+
+  if (!confirm(
+    "Delete this department? Existing user records may still contain its name."
+  )) return;
+
+  const { error } = await db
+    .from("departments")
+    .delete()
+    .eq("id", deptId);
+
+  if (error) {
+    toast("Department deletion failed: " + error.message);
+    return;
+  }
+
+  toast("Department deleted.");
+  renderAdminConsole();
+}
+
+/* -------------------- CREATE ACTIVITY TYPE -------------------- */
+
+async function adminCreateActivityType(orgId) {
+  if (!adminIsAuthorized()) return;
+
+  const name = (el("adm_typeName")?.value || "").trim();
+  const description = (el("adm_typeDesc")?.value || "").trim();
+
+  if (!name) {
+    toast("Activity Type Name is required.");
+    return;
+  }
+
+  const { error } = await db
+    .from("activity_types")
+    .insert({
+      organization_id: orgId,
+      name,
+      description: description || null,
+      active: true
+    });
+
+  if (error) {
+    toast("Activity type creation failed: " + error.message);
+    return;
+  }
+
+  toast("Activity type created.");
+  renderAdminConsole();
+}
+
+/* -------------------- TOGGLE ACTIVITY TYPE -------------------- */
+
+async function adminToggleActivityType(typeId, makeActive) {
+  if (!adminIsAuthorized()) return;
+
+  const { error } = await db
+    .from("activity_types")
+    .update({ active: makeActive })
+    .eq("id", typeId);
+
+  if (error) {
+    toast("Activity type update failed: " + error.message);
+    return;
+  }
+
+  toast(makeActive ? "Activity type activated." : "Activity type deactivated.");
+  renderAdminConsole();
+}
+
+/* -------------------- TOGGLE USER STATUS -------------------- */
+
+async function adminToggleUserStatus(userId, makeActive) {
+  if (!adminIsAuthorized()) return;
+
+  if (userId === adminCurrentId()) {
+    toast("You cannot deactivate your own account here.");
+    return;
+  }
+
+  const { error } = await db
+    .from("profiles")
+    .update({ active: makeActive })
+    .eq("id", userId);
+
+  if (error) {
+    toast("User status update failed: " + error.message);
+    return;
+  }
+
+  toast(makeActive ? "User activated." : "User deactivated.");
+  renderAdminConsole();
+}
+
+/* -------------------- RESET EMPLOYEE PASSWORD -------------------- */
+
+async function adminResetEmployeePassword(userId) {
+  if (!adminIsAuthorized()) return;
+
+  const newPassword = prompt(
+    "Enter new password (minimum 12 characters):"
+  );
+
+  if (newPassword === null) return;
+
+  if (newPassword.length < 12) {
+    toast("Password must contain at least 12 characters.");
+    return;
+  }
+
+  const confirmPassword = prompt("Re-enter the new password:");
+
+  if (confirmPassword === null) return;
+
+  if (newPassword !== confirmPassword) {
+    toast("Passwords do not match.");
+    return;
+  }
+
+  if (!confirm("Reset this employee's password?")) return;
+
+  try {
+    const { data, error } = await db.functions.invoke(
+      "reset-employee-password",
+      {
+        body: {
+          profile_id: userId,
+          new_password: newPassword
+        }
+      }
+    );
+
+    if (error) throw error;
+
+    if (!data || data.success !== true) {
+      throw new Error(data?.error || "Password reset failed.");
+    }
+
+    alert("Password reset successfully.");
+    toast("Employee password reset successfully.");
+
+  } catch (error) {
+    console.error("Password reset error:", error);
+    toast("Password reset failed: " + adminSafeError(error));
+  }
+}
+
+/* -------------------- DELETE USER -------------------- */
+
+async function adminDeleteOrgUser(userId, fullName) {
+  if (!adminIsAuthorized()) return;
+
+  if (userId === adminCurrentId()) {
+    toast("You cannot delete your own account.");
+    return;
+  }
+
+  if (!confirm(
+    "Permanently delete user " + fullName +
+    "? This action cannot be undone."
+  )) return;
+
+  if (!(await adminConfirmPassword("delete user " + fullName))) return;
+
+  try {
+    // Delete the Auth account through a secure Edge Function.
+    // Do not expose the service-role key in this file.
+    const { data, error } = await db.functions.invoke(
+      "delete-org-user",
+      {
+        body: { profile_id: userId }
+      }
+    );
+
+    if (error) throw error;
+
+    if (!data || data.success !== true) {
+      throw new Error(
+        data?.error ||
+        "User deletion function is not deployed or deletion failed."
+      );
+    }
+
+    toast("User deleted.");
+    renderAdminConsole();
+
+  } catch (error) {
+    console.error("Delete user error:", error);
+    toast("User deletion failed: " + adminSafeError(error));
+  }
+}
+
+/* -------------------- OPEN USER WORKSPACE -------------------- */
+
+async function adminOpenUserWorkspace(userId) {
+  if (!adminIsAuthorized()) return;
+
+  try {
+    const { data: profile, error } = await db
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .single();
+
+    if (error) throw error;
+
+    if (typeof window.openUserWorkspace === "function") {
+      window.openUserWorkspace(profile);
+      return;
+    }
+
+    if (typeof window.adminViewUserWorkspace === "function") {
+      window.adminViewUserWorkspace(profile);
+      return;
+    }
+
+    toast("User workspace navigation function is not available in this project.");
+
+  } catch (error) {
+    toast("Unable to open user: " + adminSafeError(error));
+  }
+}
