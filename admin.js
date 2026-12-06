@@ -950,6 +950,7 @@ async function adminResetEmployeePassword(userId) {
   }
 }
 
+
 /* -------------------- DELETE USER -------------------- */
 
 async function adminDeleteOrgUser(userId, fullName) {
@@ -968,12 +969,12 @@ async function adminDeleteOrgUser(userId, fullName) {
   if (!(await adminConfirmPassword("delete user " + fullName))) return;
 
   try {
-    // Delete the Auth account through a secure Edge Function.
-    // Do not expose the service-role key in this file.
     const { data, error } = await db.functions.invoke(
-      "delete-org-user",
+      "delete-employee",
       {
-        body: { profile_id: userId }
+        body: {
+          userId: userId
+        }
       }
     );
 
@@ -981,12 +982,11 @@ async function adminDeleteOrgUser(userId, fullName) {
 
     if (!data || data.success !== true) {
       throw new Error(
-        data?.error ||
-        "User deletion function is not deployed or deletion failed."
+        data?.error || "Employee deletion failed."
       );
     }
 
-    toast("User deleted.");
+    toast("User deleted successfully.");
     renderAdminConsole();
 
   } catch (error) {
@@ -994,6 +994,7 @@ async function adminDeleteOrgUser(userId, fullName) {
     toast("User deletion failed: " + adminSafeError(error));
   }
 }
+
 
 /* -------------------- OPEN USER WORKSPACE -------------------- */
 
