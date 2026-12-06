@@ -22,7 +22,7 @@ function setLoginMode(mode) {
     userForm?.classList.remove("hidden");
     adminBtn?.classList.remove("active");
     userBtn?.classList.add("active");
-    if (subtitle) subtitle.textContent = "Sign in with your User ID, registered email and password";
+    if (subtitle) subtitle.textContent = "Sign in with your Company Login Name, User ID and password";
   }
 }
 
@@ -33,19 +33,28 @@ async function initAuth() {
       return;
     }
 
-    const { data } = await db.auth.getSession();
-    if (data?.session?.user) {
-      const ok = await enterAdminConsole(data.session.user, true);
-      if (ok) return;
-    }
+    const { data: sessionData, error: sessionError } = await db.auth.getSession();
+    if (sessionError) throw sessionError;
+    const authUser = sessionData?.session?.user;
+    if (authUser) {
+      const { data: profile, error } = await db
+        .from("profiles")
+        .select("*, organizations(*)")
+        .eq("id", authUser.id)
+        .maybeSingle();
 
-    const savedUserJson = sessionStorage.getItem("sp_user_session");
-    if (savedUserJson) {
-      const savedProfile = JSON.parse(savedUserJson);
-      if (savedProfile?.id) {
-        await enterUserWorkspace(savedProfile);
-        return;
+      if (!error && profile && profile.active !== false &&
+          profile.organizations?.active !== false) {
+        const role = String(profile.role || "").toLowerCase();
+        if (["master", "organization_admin"].includes(role)) {
+          if (await enterAdminConsole(authUser, true)) return;
+        } else {
+          window.isAdminSession = false;
+          await enterUserWorkspace(profile);
+          return;
+        }
       }
+      await db.auth.signOut();
     }
   } catch (err) {
     console.error("initAuth error:", err);
@@ -65,33 +74,75 @@ function showLogin() {
 
 async function handleUserLogin(e) {
   if (e) e.preventDefault();
+
+  const companyLoginName = (el("uCompanyLoginName")?.value || "").trim().toLowerCase();
   const loginId = (el("uLoginId")?.value || "").trim().toLowerCase();
-  const email = (el("uLoginIdentifier")?.value || "").trim().toLowerCase();
   const password = el("uLoginPassword")?.value || "";
   const msg = el("loginMsg");
-  if (!loginId || !email || !password) {
-    if (msg) msg.textContent = "Enter User ID, registered email and password.";
+
+  if (!companyLoginName || !loginId || !password) {
+    if (msg) msg.textContent = "Enter Company Login Name, User ID and Password.";
     return;
   }
-  if (!window.db) { if (msg) msg.textContent = "Database not ready. Refresh the page."; return; }
-  if (msg) msg.textContent = "Signing in...";
+  if (!window.db) {
+    if (msg) msg.textContent = "Database not ready. Refresh the page.";
+    return;
+  }
+
+  if (msg) msg.textContent = "Verifying organization and user...";
   try {
-    const { data: authData, error: authError } = await db.auth.signInWithPassword({ email, password });
+    // Resolve the registered Supabase Auth email using the organization slug
+    // and User ID. The RPC must validate both values within the same organization.
+    const { data: resolvedEmail, error: resolveError } = await db.rpc("resolve_login_email", {
+      p_company_login_name: companyLoginName,
+      p_login_id: loginId
+    });
+
+    if (resolveError || !resolvedEmail || typeof resolvedEmail !== "string") {
+      if (msg) msg.textContent = "Company Login Name or User ID is invalid, or the account is not registered. Contact your Organization Administrator.";
+      return;
+    }
+
+    if (msg) msg.textContent = "Signing in...";
+    const { data: authData, error: authError } = await db.auth.signInWithPassword({
+      email: resolvedEmail.trim().toLowerCase(),
+      password
+    });
+
     if (authError || !authData?.user) {
-      if (msg) msg.textContent = authError?.message || "Invalid email or password.";
+      if (msg) msg.textContent = "Login failed. Check your Company Login Name, User ID and Password.";
       return;
     }
-    const { data: profile, error } = await db.from("profiles").select("*, organizations(*)")
-      .eq("id", authData.user.id).maybeSingle();
-    if (error || !profile || !profile.active || String(profile.login_id || "").toLowerCase() !== loginId) {
+
+    const { data: profile, error: profileError } = await db
+      .from("profiles")
+      .select("*, organizations(*)")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+
+    const organization = profile?.organizations;
+    const valid =
+      !profileError &&
+      !!profile &&
+      profile.active !== false &&
+      String(profile.login_id || "").trim().toLowerCase() === loginId &&
+      !!profile.organization_id &&
+      !!organization &&
+      organization.active !== false &&
+      String(organization.login_name || "").trim().toLowerCase() === companyLoginName;
+
+    if (!valid) {
       await db.auth.signOut();
-      if (msg) msg.textContent = "User ID does not match this active account. Contact your Administrator.";
+      if (msg) msg.textContent = "Company, User ID or account status does not match. Contact your Organization Administrator.";
       return;
     }
+
     window.isAdminSession = false;
+    window.adminProfile = null;
     if (msg) msg.textContent = "";
     await enterUserWorkspace(profile);
   } catch (err) {
+    console.error("User login error:", err);
     if (msg) msg.textContent = "Login error: " + (err.message || String(err));
   }
 }
@@ -162,7 +213,7 @@ async function enterAdminConsole(authUser, isRestore = false) {
     return false;
   }
 
-  if (!["master", "organization_admin"].includes(prof.role)) {
+  if (!["master", "organization_admin"].includes(String(prof.role || "").toLowerCase())) {
     return false;
   }
 
@@ -265,4 +316,4 @@ async function logout() {
   sessionStorage.removeItem("sp_admin_viewing_user");
   if (window.db?.auth) await db.auth.signOut();
   showLogin();
-}
+  }
