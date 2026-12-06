@@ -108,6 +108,12 @@ async function handleUserLogin(e) {
       email: resolvedEmail.trim().toLowerCase(),
       password
     });
+    
+    if (authError) {
+  console.error("SUPABASE LOGIN ERROR:", authError);
+  if (msg) msg.textContent = "Authentication error: " + authError.message;
+  return;
+    }
 
     if (authError || !authData?.user) {
       if (msg) msg.textContent = "Login failed. Check your Company Login Name, User ID and Password.";
