@@ -37,11 +37,12 @@
 
       <!-- USER LOGIN FORM -->
       <form id="userLoginForm" onsubmit="event.preventDefault(); if(window.handleUserLogin) handleUserLogin(event);">
-        <label>&#127380; User ID (Defined by Administrator) *</label>
-        <input id="uLoginId" type="text" placeholder="e.g. EMP01" required autocomplete="off" />
+        <label>&#127970; Company Login Name *</label>
+        <input id="uCompanyLoginName" type="text" placeholder="Enter company login name provided by Administrator" required autocomplete="organization" />
 
-        <label>&#128100; Registered Email *</label>
-        <input id="uLoginIdentifier" type="email" placeholder="Enter registered email" required autocomplete="username" />
+        <label>&#127380; User ID (Defined by Administrator) *</label>
+        <input id="uLoginId" type="text" placeholder="e.g. EMP01" required autocomplete="username" />
+
         <label>&#128273; Password *</label>
         <input id="uLoginPassword" type="password" placeholder="Enter your password" required autocomplete="current-password" />
 
