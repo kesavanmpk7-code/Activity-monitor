@@ -1,4 +1,4 @@
-
+x
 /* =========================================================
    STANDARD PLANNER - UPDATED DASHBOARD
    KPI + 7/14/28 DAY GANTT + ACTIVITY UPDATE POPUP
@@ -391,7 +391,7 @@ function dashboardRenderGantt(rows) {
       let background = isToday ? "#eff6ff" : "#fff";
 
       if (barVisible && i >= visibleStart && i <= visibleEnd) {
-        content = i === visibleStart ? "👨‍💼" : "━";
+        content = i === visibleStart ? "🏃‍♂️‍➡️" : "━";
         background = "#bfdbfe";
       }
 
