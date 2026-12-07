@@ -461,7 +461,7 @@ function dashboardRenderGantt(rows) {
     </div>
 
     <div style="font-size:12px;margin-top:10px;color:#64748b">
-      👨‍💼 Activity marker &nbsp; | &nbsp;
+      🏃‍♂️‍➡️ Activity marker &nbsp; | &nbsp;
       🎯 Target completion date &nbsp; | &nbsp;
       Blue line = planned activity period
     </div>
