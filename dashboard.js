@@ -1,109 +1,328 @@
-function isActivityVisibleToUser(r) {
-  const isPersonalOwn = r.created_by === r.assigned_to;
-  // Hide another user's private "Own" activity
-  if (isPersonalOwn && r.created_by !== currentUser.id) {
-    return false;
-  }
-
-  const myDept = (currentProfile?.department || "").trim().toLowerCase();
-  const actDept = (r.department || "").trim().toLowerCase();
-
-  return (
-    r.created_by === currentUser.id ||
-    r.assigned_by === currentUser.id ||
-    r.assigned_to === currentUser.id ||
-    (myDept && actDept === myDept) ||
-    actDept === "common" ||
-    actDept === "all"
-  );
-}
 
 async function renderDashboard() {
-  const [{ data, error }, { data: profs }] = await Promise.all([
-    db.from("activities")
-      .select("*")
-      .eq("organization_id", currentProfile.organization_id)
-      .order("target_completion", { ascending: true }),
-    db.from("profiles")
-      .select("id,full_name,login_id,email,department")
-      .eq("organization_id", currentProfile.organization_id)
-  ]);
+  const dashboard = el("dashboard");
 
-  if (error) {
-    el("dashboard").innerHTML = `<div class="card">&#9888;&#65039; ${esc(error.message)}</div>`;
+  dashboard.innerHTML = `
+    <h2>Dashboard</h2>
+    <div class="card">Loading dashboard...</div>
+  `;
+
+  // Fetch activities visible to the signed-in user
+  const { data: activities, error: activityError } = await db
+    .from("activities")
+    .select(`
+      id,
+      activity_id,
+      title,
+      description,
+      status,
+      planned_start,
+      target_completion,
+      progress,
+      assigned_to,
+      created_by
+    `)
+    .order("planned_start", { ascending: true });
+
+  if (activityError) {
+    dashboard.innerHTML = `
+      <h2>Dashboard</h2>
+      <div class="card">
+        Unable to load activities: ${esc(activityError.message)}
+      </div>
+    `;
     return;
   }
 
-  const userMap = Object.fromEntries((profs || []).map((u) => [u.id, u]));
-  const rows = (data || []).filter(isActivityVisibleToUser);
-  const count = (fn) => rows.filter(fn).length;
-  const now = new Date();
-  const todayKey = now.toISOString().slice(0, 10);
+  // Fetch clarification information
+  const { data: clarifications, error: clarificationError } = await db
+    .from("activity_clarifications")
+    .select("id,status,raised_by,assignee_id");
 
-  const overdue = count(
-    (x) =>
+  if (clarificationError) {
+    dashboard.innerHTML = `
+      <h2>Dashboard</h2>
+      <div class="card">
+        Unable to load clarifications: ${esc(clarificationError.message)}
+      </div>
+    `;
+    return;
+  }
+
+  const arr = activities || [];
+  const clarificationRows = clarifications || [];
+  const now = new Date();
+
+  // Dashboard KPI calculations
+  const mine = arr.filter(
+    x => x.created_by === currentUser.id
+  ).length;
+
+  const assigned = arr.filter(
+    x => x.assigned_to === currentUser.id
+  ).length;
+
+  const byme = arr.filter(
+    x =>
+      x.created_by === currentUser.id &&
+      x.assigned_to !== currentUser.id
+  ).length;
+
+  const overdue = arr.filter(
+    x =>
       x.target_completion &&
       new Date(x.target_completion) < now &&
-      !["Closed/Approved", "Completed â€“ Awaiting Review", "Completed - Awaiting Review"].includes(x.status)
+      ![
+        "Completed – Awaiting Review",
+        "Closed/Approved"
+      ].includes(x.status)
+  ).length;
+
+  const pendingClar = clarificationRows.filter(
+    x =>
+      x.status === "Open" &&
+      x.assignee_id === currentUser.id
+  ).length;
+
+  // Calculate Gantt chart date range
+  const datedActivities = arr.filter(
+    x => x.planned_start && x.target_completion
   );
 
-  const todayList = rows.filter((x) => {
-    const targetDay = x.target_completion ? new Date(x.target_completion).toISOString().slice(0, 10) : "";
-    const startDay = x.planned_start ? new Date(x.planned_start).toISOString().slice(0, 10) : "";
-    return targetDay === todayKey || startDay === todayKey;
-  });
+  const allDates = datedActivities.flatMap(x => [
+    new Date(x.planned_start).getTime(),
+    new Date(x.target_completion).getTime()
+  ]).filter(Number.isFinite);
 
-  window._ganttRows = rows;
-  window._ganttUserMap = userMap;
+  let minDate = allDates.length ? Math.min(...allDates) : 0;
+  let maxDate = allDates.length ? Math.max(...allDates) : 0;
 
-  el("dashboard").innerHTML = `<h2>&#128202; Dashboard</h2>
+  // Prevent zero-width date range
+  if (minDate === maxDate && allDates.length) {
+    maxDate = minDate + 86400000;
+  }
+
+  const totalRange = maxDate - minDate || 1;
+
+  // Build Gantt activity rows
+  const ganttRows = arr.map(x => {
+    const start = x.planned_start
+      ? new Date(x.planned_start).getTime()
+      : null;
+
+    const end = x.target_completion
+      ? new Date(x.target_completion).getTime()
+      : null;
+
+    let bar = "";
+
+    if (
+      start !== null &&
+      end !== null &&
+      Number.isFinite(start) &&
+      Number.isFinite(end)
+    ) {
+      const left = Math.max(
+        0,
+        Math.min(100, ((start - minDate) / totalRange) * 100)
+      );
+
+      const right = Math.max(
+        0,
+        Math.min(100, ((end - minDate) / totalRange) * 100)
+      );
+
+      const width = Math.max(1, right - left);
+
+      const progress = Math.max(
+        0,
+        Math.min(100, Number(x.progress || 0))
+      );
+
+      bar = `
+        <div style="
+          position:relative;
+          height:18px;
+          background:#e5e7eb;
+          border-radius:10px;
+          overflow:hidden;
+          width:100%;
+        ">
+          <div style="
+            position:absolute;
+            left:${left}%;
+            width:${width}%;
+            height:100%;
+            background:#93c5fd;
+            border-radius:10px;
+            overflow:hidden;
+          ">
+            <div style="
+              width:${progress}%;
+              height:100%;
+              background:#2563eb;
+            "></div>
+          </div>
+        </div>
+      `;
+    } else {
+      bar = `
+        <span class="muted">
+          Planned start date not set
+        </span>
+      `;
+    }
+
+    return `
+      <tr>
+        <td style="white-space:nowrap;">
+          ${esc(x.activity_id || "")}
+        </td>
+
+        <td style="
+          min-width:260px;
+          white-space:normal;
+          overflow-wrap:anywhere;
+        ">
+          <div style="font-weight:600;">
+            ${esc(x.title || "")}
+          </div>
+
+          <div style="
+            margin-top:5px;
+            color:#64748b;
+            font-size:13px;
+            white-space:pre-wrap;
+            overflow-wrap:anywhere;
+          ">
+            ${esc(x.description || "No description provided")}
+          </div>
+        </td>
+
+        <td style="white-space:nowrap;">
+          ${x.planned_start ? fmtDate(x.planned_start) : "Not set"}
+        </td>
+
+        <td style="white-space:nowrap;">
+          ${x.target_completion ? fmtDate(x.target_completion) : "Not set"}
+        </td>
+
+        <td style="min-width:180px;">
+          ${bar}
+        </td>
+
+        <td style="white-space:nowrap;">
+          ${Math.max(0, Math.min(100, Number(x.progress || 0)))}%
+        </td>
+
+        <td style="white-space:nowrap;">
+          ${esc(x.status || "Not Started")}
+        </td>
+      </tr>
+    `;
+  }).join("");
+
+  // Display dashboard
+  dashboard.innerHTML = `
+    <h2>Dashboard</h2>
+
+    <!-- KPI CARDS -->
     <div class="grid">
-      <div class="card"><div class="muted">&#128203; Total Visible</div><div class="kpi">${rows.length}</div></div>
-      <div class="card"><div class="muted">&#128308; Not Started</div><div class="kpi">${count((x) => x.status === "Not Started")}</div></div>
-      <div class="card"><div class="muted">&#128993; In Progress</div><div class="kpi">${count((x) => x.status === "In Progress")}</div></div>
-      <div class="card"><div class="muted">&#9208;&#65039; Temp. Hold</div><div class="kpi">${count((x) => x.status === "On Hold")}</div></div>
-      <div class="card"><div class="muted">&#128680; Overdue</div><div class="kpi danger">${overdue}</div></div>
-      <div class="card"><div class="muted">&#128994; Closed / Approved</div><div class="kpi">${count((x) => x.status === "Closed/Approved")}</div></div>
+
+      <div class="card">
+        <div class="muted">My Own Activities</div>
+        <div class="kpi">${mine}</div>
+      </div>
+
+      <div class="card">
+        <div class="muted">Assigned to Me</div>
+        <div class="kpi">${assigned}</div>
+      </div>
+
+      <div class="card">
+        <div class="muted">Assigned by Me</div>
+        <div class="kpi">${byme}</div>
+      </div>
+
+      <div class="card">
+        <div class="muted">Overdue</div>
+        <div class="kpi danger">${overdue}</div>
+      </div>
+
+      <div class="card">
+        <div class="muted">Pending Clarification</div>
+        <div class="kpi warning">${pendingClar}</div>
+      </div>
+
     </div>
 
-    <div class="card"><h3>&#9889; Quick Actions</h3><div class="row">
-      <button type="button" class="primary" onclick="loadPage('own');newOwnActivity()">&#10133; New Own Activity</button>
-      <button type="button" onclick="loadPage('assign')">&#128228; Assign Work</button>
-      <button type="button" onclick="loadPage('assigned')">&#128229; Assigned to Me</button>
-      <button type="button" onclick="loadPage('reports')">&#128200; Summary Report</button>
-    </div></div>
+    <!-- GANTT CHART -->
+    <div class="card" style="margin-top:18px;">
 
-    <div class="card" id="ganttContainer"></div>
+      <h3>Activity Gantt Chart / Roadmap</h3>
 
-    <div class="card">
-      <h3>&#128197; Today's Focus (${fmtShortDate(now)})</h3>
-      ${
-        todayList.length
-          ? `<div class="tablewrap"><table id="todayFocusTable">
-              <thead><tr>
-                <th>S.No</th>
-                <th>&#128194; Category</th>
-                <th>&#128221; Activity</th>
-                <th>&#128172; Latest Comment</th>
-                <th>&#9889; Action</th>
-              </tr></thead>
-              <tbody>${todayList
-                .map(
-                  (r, idx) => `<tr>
-                    <td>${idx + 1}</td>
-                    <td>${esc(r.activity_type)}</td>
-                    <td><strong>${esc(r.title)}</strong> ${statusBadge(r.status)}</td>
-                    <td>${esc(r.remarks || "-")}</td>
-                    <td><button type="button" class="primary" onclick="openUpdate('${r.id}')">&#9999;&#65039; Update / Chat</button></td>
-                  </tr>`
-                )
-                .join("")}</tbody>
-            </table></div>`
-          : `<p class="muted">&#127881; No activities due or starting specifically today.</p>`
-      }
-    </div>`;
+      <div class="muted" style="margin-bottom:12px;">
+        Activity title, description, planned dates and completion progress
+      </div>
 
-  if (typeof renderGanttSection === "function") {
-    renderGanttSection();
-  }
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Activity ID</th>
+              <th>Activity / Description</th>
+              <th>Planned Start</th>
+              <th>Target Completion</th>
+              <th>Timeline</th>
+              <th>Progress</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            ${
+              ganttRows ||
+              `<tr>
+                <td colspan="7">No activities available.</td>
+              </tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div style="
+        margin-top:12px;
+        font-size:12px;
+        color:#64748b;
+      ">
+        Blue bar: Planned activity duration.
+        Darker blue: Completed progress.
+      </div>
+
+    </div>
+
+    <!-- QUICK ACTIONS -->
+    <div class="card" style="margin-top:18px;">
+
+      <h3>Quick Actions</h3>
+
+      <div class="row">
+        <button class="primary"
+          onclick="loadPage('assign')">
+          Assign Work
+        </button>
+
+        <button class="primary"
+          onclick="loadPage('assigned')">
+          Assigned to Me
+        </button>
+
+        <button class="primary"
+          onclick="loadPage('clarifications')">
+          Clarifications
+        </button>
+      </div>
+
+    </div>
+  `;
 }
