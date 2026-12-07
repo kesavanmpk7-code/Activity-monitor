@@ -523,7 +523,8 @@
         </div>`;
     }
   };
-   window.dashboardSetGantt = function (days) {
+
+  window.dashboardSetGantt = function (days) {
     const target = dashEl("dashboardGantt");
     if (!target) return;
     window._dashboardGanttDays = Number(days) || 14;
@@ -553,8 +554,7 @@
       button.classList.toggle("active", selected);
     });
   };
-
-  window.dashboardOpenActivity = function (activityId) {
+     window.dashboardOpenActivity = function (activityId) {
     const activity = (window._dashboardActivities || []).find(a => String(dashActivityKey(a)) === String(activityId));
     if (!activity) {
       alert("Activity not found. Please refresh the dashboard.");
