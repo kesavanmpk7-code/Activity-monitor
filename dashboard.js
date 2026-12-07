@@ -1,818 +1,569 @@
 
 /* =========================================================
-   STANDARD PLANNER - DYNAMIC DASHBOARD
-   KPI + ANIMATED GANTT + FOLLOW-UP + CHART + UPDATE POPUP
-========================================================= */
+   STANDARD PLANNER - DASHBOARD
+   Corrected dashboard.js
+   ========================================================= */
 
-window.dashboardRange = window.dashboardRange || 14;
-window.dashboardFollowupRange = window.dashboardFollowupRange || 7;
-window.dashboardFollowupFilter = window.dashboardFollowupFilter || "range";
-window.dashboardActivities = window.dashboardActivities || [];
+(function () {
+  "use strict";
 
-function dbEsc(v) {
-  return String(v ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;",
-    '"': "&quot;", "'": "&#39;"
-  })[c]);
-}
+  const DASHBOARD_STYLE_ID = "standardPlannerDashboardStyles";
 
-function dbDate(v) {
-  if (!v) return "-";
-  const d = new Date(v);
-  if (isNaN(d.getTime())) return "-";
-
-  return d.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "2-digit"
-  }).replace(/ /g, "-");
-}
-
-function dbDay(v) {
-  if (!v) return null;
-
-  const d = new Date(v);
-  if (isNaN(d.getTime())) return null;
-
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-function dbToday() {
-  return dbDay(new Date());
-}
-
-function dbAddDays(date, days) {
-  const d = new Date(date);
-  d.setDate(d.getDate() + days);
-  return d;
-}
-
-function dbDayDiff(a, b) {
-  if (!a || !b) return null;
-  return Math.round((dbDay(a) - dbDay(b)) / 86400000);
-}
-
-function dbSameDay(a, b) {
-  const da = dbDay(a);
-  const db = dbDay(b);
-  return !!da && !!db && da.getTime() === db.getTime();
-}
-
-function dbIsCompleted(a) {
-  const s = String(a.status || "").toLowerCase().trim();
-
-  return [
-    "completed",
-    "completed – awaiting review",
-    "completed - awaiting review",
-    "closed/approved"
-  ].includes(s);
-}
-
-function dbIsInProgress(a) {
-  return String(a.status || "").toLowerCase().trim() === "in progress";
-}
-
-function dbProgress(a) {
-  if (dbIsCompleted(a)) return 100;
-
-  return Math.max(
-    0,
-    Math.min(100, Number(a.progress || 0))
-  );
-}
-
-function dbStartDate(a) {
-  return a.actual_start || a.planned_start || null;
-}
-
-function dbEndDate(a) {
-  return a.actual_completion || null;
-}
-
-function dbType(a) {
-  return a.activity_type || "Own";
-}
-
-function dbOwnComment(a) {
-  return a.remarks || "";
-}
-
-/* =========================================================
-   ANIMATION STYLE
-========================================================= */
-
-function dashboardAddStyles() {
-  if (document.getElementById("dashboardDynamicStyles")) return;
-
-  const style = document.createElement("style");
-  style.id = "dashboardDynamicStyles";
-
-  style.textContent = `
-    @keyframes dashboardRunnerMove {
-      0%   { transform:translateX(0); }
-      50%  { transform:translateX(16px); }
-      100% { transform:translateX(0); }
-    }
-
-    @keyframes dashboardRunnerBounce {
-      0%,100% { margin-top:0; }
-      50% { margin-top:-4px; }
-    }
-
-    .dashboard-runner {
-      display:inline-block;
-      position:relative;
-      z-index:2;
-      animation:
-        dashboardRunnerMove 1.2s ease-in-out infinite,
-        dashboardRunnerBounce .35s ease-in-out infinite;
-      font-size:19px;
-      line-height:20px;
-    }
-
-    .dashboard-chart-column {
-      display:flex;
-      flex-direction:column;
-      align-items:center;
-      justify-content:flex-end;
-      height:150px;
-      min-width:30px;
-      flex:1;
-      gap:4px;
-    }
-
-    .dashboard-chart-bar {
-      width:70%;
-      min-height:2px;
-      border-radius:5px 5px 0 0;
-      transition:height .4s ease;
-    }
-
-    .dashboard-clickable {
-      color:#2563eb;
-      cursor:pointer;
-      text-decoration:underline;
-      font-weight:600;
-    }
-
-    .dashboard-filter-active {
-      background:#1d4ed8 !important;
-      color:white !important;
-    }
-
-    .dashboard-table-wrap {
-      overflow-x:auto;
-      width:100%;
-    }
-
-    .dashboard-table {
-      width:100%;
-      border-collapse:collapse;
-      font-size:13px;
-    }
-
-    .dashboard-table th {
-      background:#f1f5f9;
-      text-align:left;
-      padding:10px;
-      white-space:nowrap;
-    }
-
-    .dashboard-table td {
-      padding:10px;
-      border-bottom:1px solid #e5e7eb;
-      vertical-align:top;
-    }
-
-    .dashboard-muted {
-      color:#64748b;
-      font-size:12px;
-    }
-
-    .dashboard-kpi-card {
-      min-width:130px;
-    }
-
-    .dashboard-modal-overlay {
-      position:fixed;
-      inset:0;
-      z-index:9999;
-      background:rgba(0,0,0,.55);
-      display:flex;
-      justify-content:center;
-      align-items:center;
-      padding:15px;
-    }
-
-    .dashboard-modal {
-      width:100%;
-      max-width:620px;
-      max-height:90vh;
-      overflow-y:auto;
-      background:white;
-      color:#111827;
-      border-radius:12px;
-      padding:22px;
-    }
-  `;
-
-  document.head.appendChild(style);
-}
-
-/* =========================================================
-   MAIN DASHBOARD
-========================================================= */
-
-async function renderDashboard() {
-  const root = el("dashboard");
-  if (!root) return;
-
-  dashboardAddStyles();
-
-  root.innerHTML = `
-    <h2>Dashboard</h2>
-    <div class="card">Loading dashboard...</div>
-  `;
-
-  const uid = currentUser?.id;
-
-  if (!uid) {
-    root.innerHTML = `<div class="card">Please login again.</div>`;
-    return;
+  function dashEl(id) {
+    return document.getElementById(id);
   }
 
-  /* SELECT * USES EXISTING DATABASE COLUMNS */
-
-  const { data, error } = await db
-    .from("activities")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    root.innerHTML = `
-      <h2>Dashboard</h2>
-      <div class="card">
-        Unable to load activities: ${dbEsc(error.message)}
-      </div>
-    `;
-    return;
+  function dashUser() {
+    if (typeof currentUser !== "undefined" && currentUser) {
+      return currentUser;
+    }
+    return window.currentUser || window.loggedInUser || null;
   }
 
-  const { data: clarifications, error: clarificationError } = await db
-    .from("activity_clarifications")
-    .select("id,status,assignee_id");
-
-  const all = data || [];
-  window.dashboardActivities = all;
-
-  /* ACTIVITY COUNTS */
-
-  const myActivities = all.filter(a =>
-    a.created_by === uid ||
-    a.assigned_to === uid ||
-    a.assigned_by === uid
-  );
-
-  const ownActivities = all.filter(a =>
-    a.created_by === uid &&
-    a.assigned_to === uid
-  );
-
-  const assignedToMe = all.filter(a =>
-    a.assigned_to === uid &&
-    a.created_by !== uid
-  );
-
-  const assignedByMe = all.filter(a =>
-    a.assigned_by === uid &&
-    a.assigned_to !== uid
-  );
-
-  const pending = myActivities.filter(a =>
-    !dbIsCompleted(a)
-  );
-
-  const inProgress = pending.filter(dbIsInProgress);
-
-  const completed = myActivities.filter(dbIsCompleted);
-
-  const overdue = pending.filter(a =>
-    a.target_completion &&
-    dbDay(a.target_completion) < dbToday()
-  );
-
-  const pendingClarification = clarificationError
-    ? []
-    : (clarifications || []).filter(c =>
-        c.status === "Open" &&
-        c.assignee_id === uid
-      );
-
-  const overall = myActivities.length
-    ? Math.round(
-        myActivities.reduce(
-          (sum, a) => sum + dbProgress(a), 0
-        ) / myActivities.length
-      )
-    : 0;
-
-  /* TODAY'S ACTIVITIES */
-
-  const today = dbToday();
-
-  const todayTargets = pending.filter(a =>
-    a.target_completion &&
-    dbSameDay(a.target_completion, today)
-  );
-
-  const completedToday = myActivities.filter(a =>
-    dbIsCompleted(a) &&
-    a.actual_completion &&
-    dbSameDay(a.actual_completion, today)
-  );
-
-  todayTargets.sort((a, b) =>
-    new Date(a.target_completion) -
-    new Date(b.target_completion)
-  );
-
-  pending.sort((a, b) =>
-    new Date(a.target_completion || "9999-12-31") -
-    new Date(b.target_completion || "9999-12-31")
-  );
-
-  completedToday.sort((a, b) =>
-    new Date(b.actual_completion) -
-    new Date(a.actual_completion)
-  );
-
-  /* DASHBOARD HTML */
-
-  root.innerHTML = `
-    <div style="
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      flex-wrap:wrap;
-      gap:10px
-    ">
-      <h2>Dashboard</h2>
-      <button class="primary" onclick="renderDashboard()">
-        ↻ Refresh Dashboard
-      </button>
-    </div>
-
-    <!-- KPI CARDS -->
-
-    <div class="grid">
-
-      <div class="card dashboard-kpi-card">
-        <div class="muted">Own Activities</div>
-        <div class="kpi">${ownActivities.length}</div>
-      </div>
-
-      <div class="card dashboard-kpi-card">
-        <div class="muted">Assigned to Me</div>
-        <div class="kpi">${assignedToMe.length}</div>
-      </div>
-
-      <div class="card dashboard-kpi-card">
-        <div class="muted">Assigned by Me</div>
-        <div class="kpi">${assignedByMe.length}</div>
-      </div>
-
-      <div class="card dashboard-kpi-card">
-        <div class="muted">In Progress</div>
-        <div class="kpi">${inProgress.length}</div>
-      </div>
-
-      <div class="card dashboard-kpi-card">
-        <div class="muted">Overdue</div>
-        <div class="kpi danger">${overdue.length}</div>
-      </div>
-
-      <div class="card dashboard-kpi-card">
-        <div class="muted">Pending Clarification</div>
-        <div class="kpi warning">${pendingClarification.length}</div>
-      </div>
-
-      <div class="card dashboard-kpi-card">
-        <div class="muted">Completed</div>
-        <div class="kpi" style="color:#15803d">
-          ${completed.length}
-        </div>
-      </div>
-
-      <div class="card dashboard-kpi-card">
-        <div class="muted">Overall Completion</div>
-        <div class="kpi">${overall}%</div>
-        <div style="
-          height:9px;
-          background:#e5e7eb;
-          border-radius:10px;
-          overflow:hidden
-        ">
-          <div style="
-            height:100%;
-            width:${overall}%;
-            background:#16a34a;
-            transition:width .5s
-          "></div>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- QUICK ACTIONS -->
-
-    <div class="card">
-      <h3>Quick Actions</h3>
-      <div class="row">
-        <button class="primary" onclick="loadPage('own')">
-          My Own Activities
-        </button>
-        <button class="primary" onclick="loadPage('assign')">
-          Assign Work
-        </button>
-        <button class="primary" onclick="loadPage('assigned')">
-          Assigned to Me
-        </button>
-        <button class="primary" onclick="loadPage('clarifications')">
-          Clarifications
-        </button>
-      </div>
-    </div>
-
-    <!-- TODAY'S TARGET -->
-
-    <div class="card" style="border-left:5px solid #d97706">
-      <h3>Today's Target Activities</h3>
-      <p class="muted">
-        Activities due today: ${todayTargets.length}
-      </p>
-      ${dbActivityTable(todayTargets, "target")}
-    </div>
-
-    <!-- GANTT -->
-
-    <div class="card">
-      <h3>Pending Activities - Gantt Chart</h3>
-
-      <p class="muted">
-        Pending activities: ${pending.length}
-      </p>
-
-      <div class="row" style="gap:8px;margin:12px 0">
-        <button class="primary" onclick="dashboardSetRange(7)">7 Days</button>
-        <button class="primary" onclick="dashboardSetRange(14)">14 Days</button>
-        <button class="primary" onclick="dashboardSetRange(28)">28 Days</button>
-      </div>
-
-      <div id="dashboardGantt"></div>
-    </div>
-
-    <!-- FOLLOW UP -->
-
-    <div class="card">
-      <h3>Activity Follow-up Planner</h3>
-
-      <p class="muted">
-        Review upcoming activities and update progress or comments.
-      </p>
-
-      <div class="row" style="gap:7px;margin:12px 0;flex-wrap:wrap">
-        <button class="primary" onclick="dashboardFollowupFilter('today')">
-          Today
-        </button>
-        <button class="primary" onclick="dashboardFollowupFilter('d1')">
-          D+1
-        </button>
-        <button class="primary" onclick="dashboardFollowupFilter('d2')">
-          D+2
-        </button>
-        <button class="primary" onclick="dashboardFollowupFilter('range',7)">
-          7 Days
-        </button>
-        <button class="primary" onclick="dashboardFollowupFilter('range',14)">
-          14 Days
-        </button>
-        <button class="primary" onclick="dashboardFollowupFilter('range',28)">
-          28 Days
-        </button>
-      </div>
-
-      <div id="dashboardFollowupList"></div>
-    </div>
-
-    <!-- COMPLETED TODAY -->
-
-    <div class="card" style="border-left:5px solid #15803d">
-      <h3>Today's Completed Activities</h3>
-
-      <p class="muted">
-        Completed today: ${completedToday.length}
-      </p>
-
-      ${dbCompletedTable(completedToday)}
-    </div>
-
-    <!-- ACTIVITY CHART -->
-
-    <div class="card">
-      <h3>Activity Performance Chart</h3>
-      <p class="muted">
-        Daily comparison of activities created, assigned and completed
-        during the last 7 days.
-      </p>
-      <div id="dashboardActivityChart"></div>
-    </div>
-
-    <div id="dashboardActivityModal"></div>
-  `;
-
-  dashboardRenderGantt(pending);
-  dashboardRenderFollowups(myActivities);
-  dashboardRenderChart(myActivities);
-}
-
-/* =========================================================
-   NORMAL ACTIVITY TABLE
-========================================================= */
-
-function dbActivityTable(rows) {
-  if (!rows.length) {
-    return `<p class="muted">No activities available.</p>`;
+  function dashEscape(value) {
+    return String(value ?? "").replace(/[&<>"']/g, function (ch) {
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[ch];
+    });
   }
 
-  return `
-    <div class="dashboard-table-wrap">
-      <table class="dashboard-table">
-        <thead>
-          <tr>
-            <th>Activity / Description</th>
-            <th>Created Date</th>
-            <th>Target Date</th>
-            <th>Progress</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows.map(a => `
-            <tr>
-              <td style="min-width:220px">
-                <a class="dashboard-clickable"
-                   onclick="dashboardOpenActivity('${a.id}')">
-                  ${dbEsc(a.title)}
-                </a>
-                <div class="dashboard-muted" style="margin-top:5px">
-                  ${dbEsc(a.description || "No description")}
-                </div>
-              </td>
-              <td>${dbDate(a.created_at)}</td>
-              <td>${dbDate(a.target_completion)}</td>
-              <td>${dbProgress(a)}%</td>
-              <td>${dbEsc(a.status)}</td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>
-    </div>
-  `;
-}
+  function dashDate(value) {
+    if (!value) return null;
 
-/* =========================================================
-   COMPLETED ACTIVITIES TABLE
-========================================================= */
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
 
-function dbCompletedTable(rows) {
-  if (!rows.length) {
-    return `<p class="muted">No activities completed today yet.</p>`;
+    return d;
   }
 
-  return `
-    <div class="dashboard-table-wrap">
-      <table class="dashboard-table">
-        <thead>
-          <tr>
-            <th>Activity / Description</th>
-            <th>Created Date</th>
-            <th>Start Date</th>
-            <th>Target Date</th>
-            <th>End Date</th>
-            <th>Progress</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows.map(a => `
-            <tr>
-              <td style="min-width:200px">
-                <a class="dashboard-clickable"
-                   onclick="dashboardOpenActivity('${a.id}')">
-                  ${dbEsc(a.title)}
-                </a>
-                <div class="dashboard-muted">
-                  ${dbEsc(a.description || "")}
-                </div>
-              </td>
-              <td>${dbDate(a.created_at)}</td>
-              <td>${dbDate(dbStartDate(a))}</td>
-              <td>${dbDate(a.target_completion)}</td>
-              <td>${dbDate(dbEndDate(a))}</td>
-              <td>${dbProgress(a)}%</td>
-              <td>${dbEsc(a.status)}</td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>
-    </div>
-  `;
-}
+  function dashDateKey(value) {
+    const d = dashDate(value);
+    if (!d) return "";
 
-/* =========================================================
-   ANIMATED 7 / 14 / 28 DAY GANTT
-========================================================= */
-
-function dashboardSetRange(days) {
-  window.dashboardRange = days;
-
-  const uid = currentUser?.id;
-
-  const pending = window.dashboardActivities.filter(a =>
-    (
-      a.created_by === uid ||
-      a.assigned_to === uid ||
-      a.assigned_by === uid
-    ) && !dbIsCompleted(a)
-  );
-
-  dashboardRenderGantt(pending);
-}
-
-function dashboardRenderGantt(rows) {
-  const box = el("dashboardGantt");
-  if (!box) return;
-
-  const days = window.dashboardRange || 14;
-  const today = dbToday();
-
-  const dates = [];
-
-  for (let i = 0; i < days; i++) {
-    dates.push(dbAddDays(today, i));
+    return [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0")
+    ].join("-");
   }
 
-  if (!rows.length) {
-    box.innerHTML = `<p class="muted">No pending activities in Gantt chart.</p>`;
-    return;
+  function dashTodayKey() {
+    return dashDateKey(new Date());
   }
 
-  const headers = dates.map(d => `
-    <th style="
-      min-width:45px;
-      padding:7px 2px;
-      text-align:center;
-      font-size:11px;
-      background:${dbSameDay(d, today) ? "#dbeafe" : "#f1f5f9"}
-    ">
-      ${d.getDate()}<br>
-      ${d.toLocaleDateString("en-GB", {month:"short"})}
-    </th>
-  `).join("");
+  function dashFormatDate(value) {
+    const d = dashDate(value);
+    if (!d) return "-";
 
-  const body = rows.map(a => {
-    const target = dbDay(a.target_completion);
-    const start = dbDay(a.created_at) || today;
+    return d.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "2-digit"
+    });
+  }
 
-    const startOffset = Math.max(
-      0,
-      dbDayDiff(start, today)
+  function dashIsCompleted(activity) {
+    const status = String(activity.status || "").toLowerCase();
+
+    return (
+      status.includes("completed") ||
+      status.includes("closed") ||
+      Number(activity.progress || 0) >= 100
     );
+  }
 
-    const endOffset = target
-      ? dbDayDiff(target, today)
-      : startOffset;
+  function dashProgress(activity) {
+    let p = Number(activity.progress || 0);
 
-    const barStart = Math.min(days - 1, startOffset);
-    const barEnd = Math.min(days - 1, Math.max(barStart, endOffset));
+    if (dashIsCompleted(activity)) p = 100;
 
-    const barVisible =
-      endOffset >= 0 &&
-      startOffset < days;
+    return Math.max(0, Math.min(100, p));
+  }
 
-    const cells = dates.map((d, i) => {
-      const isTarget = target && dbSameDay(d, target);
-      const isToday = dbSameDay(d, today);
+  function dashStatus(activity) {
+    return activity.status || "Not Started";
+  }
 
-      let content = "";
-      let background = isToday ? "#eff6ff" : "#fff";
+  function dashActivityName(activity) {
+    return activity.title || activity.description || "Untitled Activity";
+  }
 
-      if (barVisible && i >= barStart && i <= barEnd) {
-        background = "#bfdbfe";
+  function dashInjectStyles() {
+    if (dashEl(DASHBOARD_STYLE_ID)) return;
 
-        if (i === barStart) {
-          content = `
-            <span class="dashboard-runner">🏃‍♂️</span>
-          `;
-        } else {
-          content = "━";
-        }
+    const style = document.createElement("style");
+    style.id = DASHBOARD_STYLE_ID;
+
+    style.textContent = `
+      .db-wrap { display:flex; flex-direction:column; gap:16px; }
+      .db-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+      .db-heading h2 { margin:0; }
+      .db-muted { color:var(--muted,#777); font-size:13px; }
+      .db-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:12px; }
+      .db-kpi { background:var(--card,#fff); border:1px solid var(--border,#ddd); border-radius:10px; padding:15px; }
+      .db-kpi-label { font-size:13px; color:var(--muted,#777); }
+      .db-kpi-value { font-size:27px; font-weight:700; margin-top:7px; }
+      .db-danger { color:#dc2626; }
+      .db-warning { color:#d97706; }
+      .db-success { color:#16803c; }
+      .db-card { background:var(--card,#fff); border:1px solid var(--border,#ddd); border-radius:10px; padding:15px; min-width:0; }
+      .db-card h3 { margin:0 0 12px; font-size:17px; }
+      .db-table-wrap { width:100%; overflow-x:auto; }
+      .db-table { width:100%; border-collapse:collapse; min-width:650px; font-size:13px; }
+      .db-table th,.db-table td { padding:10px 9px; border-bottom:1px solid var(--border,#ddd); text-align:left; vertical-align:middle; }
+      .db-table th { background:var(--surface,#f5f5f5); font-weight:600; white-space:nowrap; }
+      .db-link { border:0; background:none; padding:0; color:var(--primary,#2563eb); cursor:pointer; text-align:left; font-weight:600; }
+      .db-btn { border:1px solid var(--border,#ccc); border-radius:6px; padding:7px 12px; background:var(--card,#fff); cursor:pointer; }
+      .db-btn.active { background:var(--primary,#2563eb); color:white; border-color:var(--primary,#2563eb); }
+      .db-btn-row { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px; }
+      .db-progress { height:9px; background:#e5e7eb; border-radius:20px; overflow:hidden; min-width:65px; }
+      .db-progress > span { display:block; height:100%; background:#16a34a; border-radius:20px; }
+      .db-tag { display:inline-block; padding:3px 7px; border-radius:5px; background:#eef2ff; font-size:11px; }
+      .db-gantt-row { display:grid; grid-template-columns:minmax(180px,240px) minmax(250px,1fr); gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--border,#ddd); }
+      .db-gantt-name { font-size:13px; }
+      .db-gantt-track { height:28px; background:#f1f5f9; border-radius:7px; position:relative; overflow:hidden; }
+      .db-gantt-bar { position:absolute; top:4px; height:20px; min-width:8px; border-radius:6px; background:#60a5fa; }
+      .db-gantt-bar.overdue { background:#ef4444; }
+      .db-runner { position:absolute; top:-5px; right:-5px; font-size:20px; animation:dbRunnerMove 1.1s ease-in-out infinite alternate; }
+      @keyframes dbRunnerMove { from { transform:translateX(-5px); } to { transform:translateX(5px); } }
+      .db-chart { display:grid; grid-template-columns:repeat(7,minmax(45px,1fr)); gap:9px; align-items:end; min-height:180px; }
+      .db-chart-day { text-align:center; min-width:0; }
+      .db-chart-bars { height:135px; display:flex; justify-content:center; align-items:end; gap:4px; border-bottom:1px solid #aaa; }
+      .db-chart-bar { width:18px; min-height:2px; border-radius:4px 4px 0 0; position:relative; }
+      .db-chart-bar.created { background:#3b82f6; }
+      .db-chart-bar.assigned { background:#f59e0b; }
+      .db-chart-bar.completed { background:#16a34a; }
+      .db-chart-count { font-size:11px; margin-bottom:3px; }
+      .db-chart-label { font-size:11px; margin-top:6px; }
+      .db-legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; margin-bottom:10px; }
+      .db-legend span:before { content:""; display:inline-block; width:9px; height:9px; margin-right:5px; border-radius:2px; background:currentColor; }
+      .db-modal-backdrop { position:fixed; inset:0; background:#0008; z-index:9999; display:flex; align-items:center; justify-content:center; padding:15px; }
+      .db-modal { width:min(550px,100%); max-height:90vh; overflow:auto; background:var(--card,#fff); color:var(--text,inherit); border-radius:12px; padding:20px; }
+      .db-field { display:flex; flex-direction:column; gap:5px; margin:12px 0; }
+      .db-field input,.db-field select,.db-field textarea { width:100%; padding:9px; border:1px solid var(--border,#ccc); border-radius:6px; background:var(--card,#fff); color:inherit; box-sizing:border-box; }
+      .db-modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:15px; }
+      @media(max-width:650px) {
+        .db-gantt-row { grid-template-columns:1fr; gap:5px; }
+        .db-chart { gap:3px; }
+        .db-chart-bar { width:12px; }
       }
+    `;
 
-      if (isTarget) {
-        content = "🎯";
-        background = "#fef3c7";
-      }
+    document.head.appendChild(style);
+  }
 
-      return `
-        <td style="
-          text-align:center;
-          min-width:45px;
-          padding:7px 1px;
-          border-bottom:1px solid #e5e7eb;
-          background:${background}
-        ">${content}</td>
-      `;
-    }).join("");
+  function dashTable(headers, rows, emptyMessage) {
+    if (!rows.length) {
+      return `<p class="db-muted">${dashEscape(emptyMessage || "No records found.")}</p>`;
+    }
 
     return `
-      <tr>
-        <td style="
-          padding:9px;
-          min-width:210px;
-          border-bottom:1px solid #e5e7eb
-        ">
-          <a class="dashboard-clickable"
-             onclick="dashboardOpenActivity('${a.id}')">
-            ${dbEsc(a.title)}
-          </a>
-
-          <div class="dashboard-muted" style="margin-top:5px">
-            ${dbEsc(a.description || "No description")}
-          </div>
-
-          <div class="dashboard-muted" style="margin-top:5px">
-            Created: ${dbDate(a.created_at)}
-            | Target: ${dbDate(a.target_completion)}
-          </div>
-        </td>
-
-        ${cells}
-
-        <td style="padding:8px;white-space:nowrap">
-          ${dbProgress(a)}%
-          <br>
-          <small>${dbEsc(a.status)}</small>
-        </td>
-      </tr>
+      <div class="db-table-wrap">
+        <table class="db-table">
+          <thead><tr>${headers.map(h => `<th>${dashEscape(h)}</th>`).join("")}</tr></thead>
+          <tbody>${rows.join("")}</tbody>
+        </table>
+      </div>
     `;
-  }).join("");
-
-  box.innerHTML = `
-    <div class="dashboard-table-wrap">
-      <table style="border-collapse:collapse;width:100%;font-size:12px">
-        <thead>
-          <tr>
-            <th style="
-              min-width:210px;
-              text-align:left;
-              padding:9px;
-              background:#f1f5f9
-            ">
-              Activity / Description
-            </th>
-            ${headers}
-            <th style="padding:8px;background:#f1f5f9">Progress</th>
-          </tr>
-        </thead>
-        <tbody>${body}</tbody>
-      </table>
-    </div>
-
-    <div class="dashboard-muted" style="margin-top:10px">
-      🏃‍♂️ Animated running activity
-      &nbsp; | &nbsp; 🎯 Target completion date
-      &nbsp; | &nbsp; Blue bar = activity period
-    </div>
-  `;
-}
-
-/* =========================================================
-   FOLLOW-UP PLANNER
-========================================================= */
-
-function dashboardFollowupFilter(mode, days) {
-  window.dashboardFollowupFilter = mode;
-
-  if (days) {
-    window.dashboardFollowupRange = days;
   }
 
-  const uid = currentUser?.id;
+  function dashActivityButton(activity) {
+    return `<button class="db-link" onclick="dashboardOpenActivity('${dashEscape(activity.id)}')">${dashEscape(dashActivityName(activity))}</button>`;
+  }
 
-  const activities = window.dashboardActivities.filter(a =>
-    (
-      a.created_by === uid ||
-      a.assigned_to === uid ||
-      a.assigned_by 
+  function dashIsOverdue(activity) {
+    if (dashIsCompleted(activity)) return false;
+
+    const target = dashDate(activity.target_completion);
+    if (!target) return false;
+
+    return dashDateKey(target) < dashTodayKey();
+  }
+
+  function dashAddDays(date, days) {
+    const d = new Date(date);
+    d.setDate(d.getDate() + days);
+    return d;
+  }
+
+  function dashKpi(label, value, extraClass) {
+    return `
+      <div class="db-kpi">
+        <div class="db-kpi-label">${dashEscape(label)}</div>
+        <div class="db-kpi-value ${extraClass || ""}">${value}</div>
+      </div>
+    `;
+  }
+
+  function dashBuildChart(activities) {
+    const days = [];
+
+    for (let i = 6; i >= 0; i--) {
+      const d = dashAddDays(new Date(), -i);
+      days.push({
+        key: dashDateKey(d),
+        label: d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }),
+        created: 0,
+        assigned: 0,
+        completed: 0
+      });
+    }
+
+    activities.forEach(a => {
+      const createdDay = dashDateKey(a.created_at);
+      const assignedDay = dashDateKey(a.assignment_acknowledged_at || a.created_at);
+      const completedDay = dashDateKey(a.actual_completion);
+
+      const c = days.find(x => x.key === createdDay);
+      const as = days.find(x => x.key === assignedDay);
+      const co = days.find(x => x.key === completedDay);
+
+      if (c) c.created++;
+      if (as && a.assigned_by) as.assigned++;
+      if (co) co.completed++;
+    });
+
+    const maxValue = Math.max(
+      1,
+      ...days.map(d => Math.max(d.created, d.assigned, d.completed))
+    );
+
+    return `
+      <div class="db-legend">
+        <span style="color:#3b82f6">Created</span>
+        <span style="color:#f59e0b">Assigned</span>
+        <span style="color:#16a34a">Completed</span>
+      </div>
+      <div class="db-chart">
+        ${days.map(d => `
+          <div class="db-chart-day">
+            <div class="db-chart-bars">
+              <div class="db-chart-bar created" style="height:${Math.max(2, d.created / maxValue * 125)}px">
+                <div class="db-chart-count">${d.created}</div>
+              </div>
+              <div class="db-chart-bar assigned" style="height:${Math.max(2, d.assigned / maxValue * 125)}px">
+                <div class="db-chart-count">${d.assigned}</div>
+              </div>
+              <div class="db-chart-bar completed" style="height:${Math.max(2, d.completed / maxValue * 125)}px">
+                <div class="db-chart-count">${d.completed}</div>
+              </div>
+            </div>
+            <div class="db-chart-label">${dashEscape(d.label)}</div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  function dashBuildGantt(activities, days) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const end = dashAddDays(today, days - 1);
+    const total = days * 24 * 60 * 60 * 1000;
+
+    const list = activities
+      .filter(a => !dashIsCompleted(a))
+      .filter(a => {
+        const target = dashDate(a.target_completion);
+        return target && target >= today;
+      })
+      .sort((a, b) => {
+        return new Date(a.target_completion) - new Date(b.target_completion);
+      });
+
+    if (!list.length) {
+      return `<p class="db-muted">No pending activities in this Gantt view.</p>`;
+    }
+
+    return list.map(a => {
+      let start = dashDate(a.planned_start || a.created_at) || today;
+      let target = dashDate(a.target_completion) || end;
+
+      start.setHours(0, 0, 0, 0);
+      target.setHours(0, 0, 0, 0);
+
+      const overdue = dashIsOverdue(a);
+      const visibleStart = start < today ? today : start;
+      const visibleEnd = target > end ? end : target;
+
+      let left = ((visibleStart - today) / total) * 100;
+      let width = ((visibleEnd - visibleStart) / total) * 100;
+
+      if (overdue) {
+        left = 0;
+        width = 4;
+      }
+
+      left = Math.max(0, Math.min(100, left));
+      width = Math.max(1, Math.min(100 - left, width));
+
+      return `
+        <div class="db-gantt-row">
+          <div class="db-gantt-name">
+            ${dashActivityButton(a)}
+            <div class="db-muted">
+              Created: ${dashFormatDate(a.created_at)}
+              | Target: ${dashFormatDate(a.target_completion)}
+            </div>
+          </div>
+          <div class="db-gantt-track">
+            <div class="db-gantt-bar ${overdue ? "overdue" : ""}"
+                 style="left:${left}%;width:${width}%">
+              <span class="db-runner">🏃</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function dashBuildFollowup(activities, mode) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    let days = 0;
+
+    if (mode === "today") days = 0;
+    else if (mode === "d1") days = 1;
+    else if (mode === "d2") days = 2;
+    else days = Number(mode) || 7;
+
+    const end = dashAddDays(today, days);
+
+    const list = activities.filter(a => {
+      if (dashIsCompleted(a)) return false;
+
+      const target = dashDate(a.target_completion);
+      if (!target) return false;
+
+      target.setHours(0, 0, 0, 0);
+
+      return target >= today && target <= end;
+    }).sort((a, b) => {
+      return new Date(a.target_completion) - new Date(b.target_completion);
+    });
+
+    const rows = list.map(a => `
+      <tr>
+        <td>${dashActivityButton(a)}<div class="db-muted">${dashEscape(a.description || "")}</div></td>
+        <td>${dashEscape(a.activity_type || "-")}</td>
+        <td>${dashFormatDate(a.planned_start || a.actual_start)}</td>
+        <td>${dashFormatDate(a.target_completion)}</td>
+        <td>${dashEscape(dashStatus(a))}</td>
+        <td>${dashProgress(a)}%</td>
+        <td>${dashEscape(a.remarks || "-")}</td>
+      </tr>
+    `);
+
+    return dashTable(
+      ["Activity / Description", "Type", "Start Date", "Target Date", "Current Status", "Progress", "Own Comment"],
+      rows,
+      "No activities due in this selected period."
+    );
+  }
+
+  function dashBuildTodayCompleted(activities) {
+    const today = dashTodayKey();
+
+    const list = activities.filter(a => {
+      if (!dashIsCompleted(a)) return false;
+
+      return dashDateKey(a.actual_completion || a.updated_at) === today;
+    });
+
+    const rows = list.map(a => `
+      <tr>
+        <td>${dashActivityButton(a)}</td>
+        <td>${dashFormatDate(a.created_at)}</td>
+        <td>${dashFormatDate(a.actual_start || a.planned_start)}</td>
+        <td>${dashFormatDate(a.target_completion)}</td>
+        <td>${dashFormatDate(a.actual_completion || a.updated_at)}</td>
+        <td>${dashProgress(a)}%</td>
+        <td>${dashEscape(dashStatus(a))}</td>
+      </tr>
+    `);
+
+    return dashTable(
+      ["Activity", "Created Date", "Start Date", "Target Date", "End Date", "Progress", "Status"],
+      rows,
+      "No activities completed today."
+    );
+  }
+
+  function dashBuildTodayTargets(activities) {
+    const today = dashTodayKey();
+
+    const list = activities.filter(a => {
+      return !dashIsCompleted(a) && dashDateKey(a.target_completion) === today;
+    });
+
+    const rows = list.map(a => `
+      <tr>
+        <td>${dashActivityButton(a)}</td>
+        <td>${dashEscape(a.description || "-")}</td>
+        <td>${dashEscape(dashStatus(a))}</td>
+        <td>${dashProgress(a)}%</td>
+        <td>${dashEscape(a.remarks || "-")}</td>
+      </tr>
+    `);
+
+    return dashTable(
+      ["Activity", "Description", "Status", "Progress", "Own Comment"],
+      rows,
+      "No activities have a target date today."
+    );
+  }
+
+  function dashRenderPage(activities, clarifications) {
+    const container = dashEl("dashboard");
+    const user = dashUser();
+    const uid = user && user.id;
+
+    if (!container) {
+      console.error("Dashboard container #dashboard was not found.");
+      return;
+    }
+
+    if (!uid) {
+      container.innerHTML = `
+        <div class="db-card">
+          <h3>Dashboard</h3>
+          <p>Unable to identify the logged-in user. Please log out and log in again.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const all = activities || [];
+    const completed = all.filter(dashIsCompleted);
+    const pending = all.filter(a => !dashIsCompleted(a));
+
+    const own = all.filter(a => a.created_by === uid);
+    const assignedToMe = all.filter(a => a.assigned_to === uid);
+    const assignedByMe = all.filter(a =>
+      a.created_by === uid && a.assigned_to !== uid
+    );
+
+    const inProgress = pending.filter(a =>
+      String(a.status || "").toLowerCase().includes("progress")
+    );
+
+    const overdue = pending.filter(dashIsOverdue);
+
+    const pendingClarification = (clarifications || []).filter(c =>
+      c.status === "Open" && c.assignee_id === uid
+    );
+
+    const avgProgress = all.length
+      ? Math.round(all.reduce((sum, a) => sum + dashProgress(a), 0) / all.length)
+      : 0;
+
+    container.innerHTML = `
+      <div class="db-wrap">
+
+        <div class="db-heading">
+          <div>
+            <h2>Dashboard</h2>
+            <div class="db-muted">Activity overview and follow-up planner</div>
+          </div>
+          <button class="db-btn" onclick="renderDashboard()">↻ Refresh Dashboard</button>
+        </div>
+
+        <div class="db-kpis">
+          ${dashKpi("My Own Activities", own.length)}
+          ${dashKpi("Assigned to Me", assignedToMe.length)}
+          ${dashKpi("Assigned by Me", assignedByMe.length)}
+          ${dashKpi("In Progress", inProgress.length)}
+          ${dashKpi("Overdue", overdue.length, "db-danger")}
+          ${dashKpi("Pending Clarification", pendingClarification.length, "db-warning")}
+          ${dashKpi("Completed", completed.length, "db-success")}
+          ${dashKpi("Overall Completion", avgProgress + "%")}
+        </div>
+
+        <div class="db-card">
+          <h3>Today's Target Activities</h3>
+          ${dashBuildTodayTargets(all)}
+        </div>
+
+        <div class="db-card">
+          <div class="db-heading">
+            <h3>Pending Activities - Gantt Chart</h3>
+            <div class="db-btn-row">
+              <button class="db-btn" onclick="dashboardSetGantt(7)">7 Days</button>
+              <button class="db-btn active" onclick="dashboardSetGantt(14)">14 Days</button>
+              <button class="db-btn" onclick="dashboardSetGantt(28)">28 Days</button>
+            </div>
+          </div>
+          <div id="dashboardGantt">
+            ${dashBuildGantt(pending, 14)}
+          </div>
+        </div>
+
+        <div class="db-card">
+          <h3>Follow-up Planner</h3>
+          <div class="db-btn-row">
+            <button class="db-btn active" onclick="dashboardSetFollowup('today')">Today</button>
+            <button class="db-btn" onclick="dashboardSetFollowup('d1')">D+1</button>
+            <button class="db-btn" onclick="dashboardSetFollowup('d2')">D+2</button>
+            <button class="db-btn" onclick="dashboardSetFollowup('7')">7 Days</button>
+            <button class="db-btn" onclick="dashboardSetFollowup('14')">14 Days</button>
+            <button class="db-btn" onclick="dashboardSetFollowup('28')">28 Days</button>
+          </div>
+          <div id="dashboardFollowup">
+            ${dashBuildFollowup(all, "today")}
+          </div>
+        </div>
+
+        <div class="db-card">
+          <h3>Today's Completed Activities</h3>
+          <div id="dashboardCompleted">
+            ${dashBuildTodayCompleted(all)}
+          </div>
+        </div>
+
+        <div class="db-card">
+          <h3>Activity Trend - Last 7 Days</h3>
+          ${dashBuildChart(all)}
+        </div>
+
+      </div>
+    `;
+
+    window._dashboardActivities = all;
+    window._dashboardGanttDays = 14;
+    window._dashboardFollowupMode = "today";
+  }
+
+  window.renderDashboard = async function () {
+    const container = dashEl("dashboard");
+
+    if (!container) {
+      console.error("Dashboard element with id='dashboard' is missing.");
+      return;
+    }
+
+    if (typeof db === "undefined" || !db) {
+      container.innerHTML = "<div class='db-card'>Database connection is not ready. Please refresh the page.</div>";
+      console.error("Supabase database variable 'db' is not available.");
+      return;
+    }
+
+    const user = dashUser();
+
+    if (!user || !user.id) {
+      container.innerHTML = "<div class='db-card'>Login session not found. Please log in again.</div>";
+      return;
+    }
+
+    dashInjectStyles();
+
+    container.innerHTML = `
+      <div class="db-card">
+        <h3>Loading Dashboard...</h3>
+       
