@@ -3,88 +3,61 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Standard Planner — Activity & Gantt Tracker</title>
-  <link rel="stylesheet" href="style.css" />
-  <style>
-    .badge { display:inline-block; padding:3px 8px; border-radius:999px; font-size:0.75rem; font-weight:600; }
-    .badge-red { background:#fee2e2; color:#b91c1c; }
-    .badge-yellow { background:#fef3c7; color:#b45309; }
-    .badge-orange { background:#ffedd5; color:#c2410c; }
-    .badge-blue { background:#dbeafe; color:#1d4ed8; }
-    .badge-green { background:#dcfce7; color:#15803d; }
-    .badge-gray { background:#f1f5f9; color:#475569; }
-    .login-switcher { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:18px; padding-top:14px; border-top:1px solid #e2e8f0; }
-    .switch-tab { flex:1; background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:10px 8px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; }
-    .switch-tab.active { background:#1e3a8a; color:#ffffff; border-color:#1e3a8a; }
-    .divider { color:#cbd5e1; font-weight:bold; }
-    .drawer-backdrop { position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:9997; }
-    .drawer { position:fixed; top:0; right:0; width:min(680px,96vw); height:100vh; background:#ffffff; z-index:9998; box-shadow:-10px 0 25px rgba(0,0,0,0.2); display:flex; flex-direction:column; }
-    .drawer-header { padding:16px 20px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#0f172a; color:#fff; }
-    .drawer-close { background:transparent; border:none; color:#fff; font-size:1.2rem; cursor:pointer; }
-    .drawer-body { padding:18px 20px; overflow-y:auto; flex:1; }
-    @keyframes bounceEmoji { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-  </style>
+  <title>Standard Planner — Activity & Project Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://jsdelivr.net"></script>
 </head>
 <body>
-
-  <!-- ==================== LOGIN VIEW ==================== -->
+  <!-- LOGIN VIEW -->
   <div id="loginView" class="login-wrap">
     <div class="login-card">
-      <div class="login-header">
-        <h1>&#128203; Standard Planner</h1>
-        <p id="loginSubtitle">Sign in with your User ID, registered email and password</p>
+      <h1>📋 Standard Planner</h1>
+      <p id="loginSubtitle" class="muted">Sign in with your Company Login Name, User ID and password</p>
+
+      <div class="row" style="margin-bottom:12px;gap:8px;">
+        <button type="button" id="switchUserBtn" class="active" onclick="setLoginMode('user')">User Sign In</button>
+        <button type="button" id="switchAdminBtn" onclick="setLoginMode('admin')">Admin Console</button>
       </div>
 
-      <!-- USER LOGIN FORM -->
-      <form id="userLoginForm" onsubmit="event.preventDefault(); if(window.handleUserLogin) handleUserLogin(event);">
-        <label>&#127970; Company Login Name *</label>
-        <input id="uCompanyLoginName" type="text" placeholder="Enter company login name provided by Administrator" required autocomplete="organization" />
-
-        <label>&#127380; User ID (Defined by Administrator) *</label>
-        <input id="uLoginId" type="text" placeholder="e.g. EMP01" required autocomplete="username" />
-
-        <label>&#128273; Password *</label>
-        <input id="uLoginPassword" type="password" placeholder="Enter your password" required autocomplete="current-password" />
-
-        <button type="submit" class="btn-primary">&#128640; User Sign In</button>
+      <form id="userLoginForm">
+        <div class="field">
+          <label>Company Login Name</label>
+          <input id="uCompanyLoginName" type="text" placeholder="e.g., acme" required />
+        </div>
+        <div class="field">
+          <label>User ID</label>
+          <input id="uLoginId" type="text" placeholder="e.g., emp01" required />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input id="uLoginPassword" type="password" required />
+        </div>
+        <button type="submit" class="primary" style="width:100%;margin-top:10px;">Sign In</button>
       </form>
 
-      <!-- ADMINISTRATOR LOGIN FORM -->
-      <form id="adminLoginForm" class="hidden" onsubmit="event.preventDefault(); if(window.handleAdminLogin) handleAdminLogin(event);">
-        <label>&#128737;&#65039; Administrator ID / Email *</label>
-        <input id="aLoginId" type="text" placeholder="administrator or admin@company.com" required />
-
-        <label>&#128273; Password *</label>
-        <input id="aLoginPassword" type="password" placeholder="Enter administrator password" required />
-
-        <button type="submit" class="btn-primary">&#128272; Administrator Sign In</button>
+      <form id="adminLoginForm" class="hidden">
+        <div class="field">
+          <label>Administrator Email / ID</label>
+          <input id="aLoginId" type="text" placeholder="admin@company.com" required />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input id="aLoginPassword" type="password" required />
+        </div>
+        <button type="submit" class="primary" style="width:100%;margin-top:10px;">Sign In as Admin</button>
       </form>
 
-      <p id="loginMsg" class="msg"></p>
-
-      <!-- MODE SWITCHER BELOW LOGIN TABLE -->
-      <div class="login-switcher">
-        <button type="button" id="switchUserBtn" class="switch-tab active" onclick="toggleLoginTab('user')">
-          &#128119; User Login
-        </button>
-        <span class="divider">|</span>
-        <button type="button" id="switchAdminBtn" class="switch-tab" onclick="toggleLoginTab('admin')">
-          &#128737;&#65039; Administrator Login
-        </button>
-      </div>
+      <div id="loginMsg" class="danger" style="margin-top:10px;font-size:13px;"></div>
     </div>
   </div>
-
-  <!-- ==================== MAIN APP SHELL ==================== -->
+    <!-- MAIN APPLICATION VIEW -->
   <div id="appView" class="hidden">
     <header class="topbar">
-      <div class="topbar-left">
-        <strong>&#128203; Standard Planner</strong>
-        <span id="userBadge"></span>
-      </div>
-      <div class="topbar-right">
-        <button id="backToAdminBtn" class="ghost hidden" onclick="returnToAdminView()">&#128737;&#65039; Back to Admin Console</button>
-        <button class="ghost" onclick="logout()">&#128682; Logout</button>
+      <div class="brand">📋 Standard Planner</div>
+      <div class="row" style="gap:10px;align-items:center;">
+        <span id="userBadge" class="badge"></span>
+        <button id="backToAdminBtn" class="hidden" onclick="returnToAdminView()">Back to Admin Console</button>
+        <button onclick="logout()">Logout</button>
       </div>
     </header>
 
@@ -92,115 +65,35 @@
       <aside id="sidebar" class="sidebar"></aside>
 
       <main class="content">
-        <section id="adminConsole" class="page hidden"></section>
-        <section id="dashboard" class="page hidden"></section>
-        <section id="gantt" class="page hidden"></section>
+        <section id="dashboard" class="page"></section>
+        <section id="calendar" class="page hidden"></section>
         <section id="own" class="page hidden"></section>
         <section id="assign" class="page hidden"></section>
         <section id="assigned" class="page hidden"></section>
         <section id="byme" class="page hidden"></section>
         <section id="clarifications" class="page hidden"></section>
-        <section id="history" class="page hidden"></section>
         <section id="reports" class="page hidden"></section>
+        <section id="history" class="page hidden"></section>
+        <section id="adminConsole" class="page hidden"></section>
       </main>
     </div>
   </div>
+    <!-- Core Config & Helpers -->
+  <script src="supabase.js"></script>
+  <script src="utils.js"></script>
 
-  <!-- ==================== SLIDE-OVER DRAWER ==================== -->
-  <div id="drawerBackdrop" class="drawer-backdrop hidden" onclick="closeDrawer()"></div>
-  <aside id="activityDrawer" class="drawer hidden">
-    <div class="drawer-header">
-      <h3 id="drawerTitle" style="margin:0;">Activity Details</h3>
-      <button type="button" class="drawer-close" onclick="closeDrawer()">&#10005;</button>
-    </div>
-    <div id="drawerBody" class="drawer-body"></div>
-  </aside>
+  <!-- Feature Modules (All Lowercase for GitHub Pages) -->
+  <script src="dashboard.js"></script>
+  <script src="calendar.js"></script>
+  <script src="activities.js"></script>
+  <script src="assignments.js"></script>
+  <script src="clarifications.js"></script>
+  <script src="reports.js"></script>
+  <script src="history.js"></script>
+  <script src="admin.js"></script>
 
-  <div id="toast" class="toast"></div>
-
-  <script>
-    function toggleLoginTab(mode) {
-      var uForm = document.getElementById("userLoginForm");
-      var aForm = document.getElementById("adminLoginForm");
-      var uBtn = document.getElementById("switchUserBtn");
-      var aBtn = document.getElementById("switchAdminBtn");
-      var sub = document.getElementById("loginSubtitle");
-      var msg = document.getElementById("loginMsg");
-      if (msg) msg.textContent = "";
-      if (mode === "admin") {
-        uForm.classList.add("hidden");
-        aForm.classList.remove("hidden");
-        uBtn.classList.remove("active");
-        aBtn.classList.add("active");
-        if (sub) sub.textContent = "Administrator Console - Organization & User Control";
-      } else {
-        aForm.classList.add("hidden");
-        uForm.classList.remove("hidden");
-        aBtn.classList.remove("active");
-        uBtn.classList.add("active");
-        if (sub) sub.textContent = "Sign in with your User ID & Name or Email";
-      }
-      if (typeof setLoginMode === "function") setLoginMode(mode);
-    }
-
-    (function bootPlanner() {
-      var cdnUrl = "https://" + "cdn.jsdelivr.net" + "/npm/@supabase/supabase-js@2";
-      var localFiles = [
-        "config.js",
-        "common.js",
-        "auth.js",
-        "admin.js",
-        "users.js",
-        "settings.js",
-        "security.js",
-        "dashboard.js",
-        "gantt.js",
-        "activities.js",
-        "assign.js",
-        "update.js",
-        "clarifications.js",
-        "history.js",
-        "reports.js",
-        "app.js"
-      ];
-
-      function initDbFallback() {
-        if (!window.db && typeof supabase !== "undefined" && supabase.createClient) {
-          var url = window.SUPABASE_URL || ("https://" + "fattbhfejlsjlrifnesb" + ".supabase.co");
-          var key = window.SUPABASE_ANON_KEY || "sb_publishable_qsTJfNpU2r-c0xQP7hM-0g_ao0dWY1p";
-          window.db = supabase.createClient(url, key);
-        }
-      }
-
-      function loadLocal(idx) {
-        if (idx >= localFiles.length) {
-          initDbFallback();
-          if (typeof initAuth === "function") initAuth();
-          return;
-        }
-        var s = document.createElement("script");
-        s.charset = "UTF-8";
-        s.src = localFiles[idx] + "?v=11";
-        s.onload = function () {
-          if (localFiles[idx] === "config.js") initDbFallback();
-          loadLocal(idx + 1);
-        };
-        s.onerror = function () {
-          if (localFiles[idx] === "config.js") initDbFallback();
-          loadLocal(idx + 1);
-        };
-        document.body.appendChild(s);
-      }
-
-      var cdnScript = document.createElement("script");
-      cdnScript.src = cdnUrl;
-      cdnScript.onload = function () { loadLocal(0); };
-      cdnScript.onerror = function () {
-        var msg = document.getElementById("loginMsg");
-        if (msg) msg.textContent = "Failed to load Supabase SDK from CDN. Check internet connection.";
-      };
-      document.body.appendChild(cdnScript);
-    })();
-  </script>
+  <!-- Auth & Main Router (Always Last) -->
+  <script src="auth.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
