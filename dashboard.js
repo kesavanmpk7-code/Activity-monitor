@@ -1,4 +1,3 @@
-
 /* =========================================================
    STANDARD PLANNER - DASHBOARD
    Corrected dashboard.js
@@ -34,17 +33,13 @@
 
   function dashDate(value) {
     if (!value) return null;
-
     const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return null;
-
-    return d;
+    return Number.isNaN(d.getTime()) ? null : d;
   }
 
   function dashDateKey(value) {
     const d = dashDate(value);
     if (!d) return "";
-
     return [
       d.getFullYear(),
       String(d.getMonth() + 1).padStart(2, "0"),
@@ -59,7 +54,6 @@
   function dashFormatDate(value) {
     const d = dashDate(value);
     if (!d) return "-";
-
     return d.toLocaleDateString("en-GB", {
       day: "2-digit",
       month: "short",
@@ -69,19 +63,14 @@
 
   function dashIsCompleted(activity) {
     const status = String(activity.status || "").toLowerCase();
-
-    return (
-      status.includes("completed") ||
+    return status.includes("completed") ||
       status.includes("closed") ||
-      Number(activity.progress || 0) >= 100
-    );
+      Number(activity.progress || 0) >= 100;
   }
 
   function dashProgress(activity) {
     let p = Number(activity.progress || 0);
-
     if (dashIsCompleted(activity)) p = 100;
-
     return Math.max(0, Math.min(100, p));
   }
 
@@ -98,7 +87,6 @@
 
     const style = document.createElement("style");
     style.id = DASHBOARD_STYLE_ID;
-
     style.textContent = `
       .db-wrap { display:flex; flex-direction:column; gap:16px; }
       .db-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
@@ -153,23 +141,18 @@
         .db-chart-bar { width:12px; }
       }
     `;
-
     document.head.appendChild(style);
   }
 
   function dashTable(headers, rows, emptyMessage) {
-    if (!rows.length) {
-      return `<p class="db-muted">${dashEscape(emptyMessage || "No records found.")}</p>`;
-    }
-
+    if (!rows.length) return `<p class="db-muted">${dashEscape(emptyMessage || "No records found.")}</p>`;
     return `
       <div class="db-table-wrap">
         <table class="db-table">
           <thead><tr>${headers.map(h => `<th>${dashEscape(h)}</th>`).join("")}</tr></thead>
           <tbody>${rows.join("")}</tbody>
         </table>
-      </div>
-    `;
+      </div>`;
   }
 
   function dashActivityButton(activity) {
@@ -178,11 +161,8 @@
 
   function dashIsOverdue(activity) {
     if (dashIsCompleted(activity)) return false;
-
     const target = dashDate(activity.target_completion);
-    if (!target) return false;
-
-    return dashDateKey(target) < dashTodayKey();
+    return !!target && dashDateKey(target) < dashTodayKey();
   }
 
   function dashAddDays(date, days) {
@@ -192,17 +172,11 @@
   }
 
   function dashKpi(label, value, extraClass) {
-    return `
-      <div class="db-kpi">
-        <div class="db-kpi-label">${dashEscape(label)}</div>
-        <div class="db-kpi-value ${extraClass || ""}">${value}</div>
-      </div>
-    `;
+    return `<div class="db-kpi"><div class="db-kpi-label">${dashEscape(label)}</div><div class="db-kpi-value ${extraClass || ""}">${value}</div></div>`;
   }
 
   function dashBuildChart(activities) {
     const days = [];
-
     for (let i = 6; i >= 0; i--) {
       const d = dashAddDays(new Date(), -i);
       days.push({
@@ -218,20 +192,15 @@
       const createdDay = dashDateKey(a.created_at);
       const assignedDay = dashDateKey(a.assignment_acknowledged_at || a.created_at);
       const completedDay = dashDateKey(a.actual_completion);
-
       const c = days.find(x => x.key === createdDay);
       const as = days.find(x => x.key === assignedDay);
       const co = days.find(x => x.key === completedDay);
-
       if (c) c.created++;
       if (as && a.assigned_by) as.assigned++;
       if (co) co.completed++;
     });
 
-    const maxValue = Math.max(
-      1,
-      ...days.map(d => Math.max(d.created, d.assigned, d.completed))
-    );
+    const maxValue = Math.max(1, ...days.map(d => Math.max(d.created, d.assigned, d.completed)));
 
     return `
       <div class="db-legend">
@@ -243,63 +212,39 @@
         ${days.map(d => `
           <div class="db-chart-day">
             <div class="db-chart-bars">
-              <div class="db-chart-bar created" style="height:${Math.max(2, d.created / maxValue * 125)}px">
-                <div class="db-chart-count">${d.created}</div>
-              </div>
-              <div class="db-chart-bar assigned" style="height:${Math.max(2, d.assigned / maxValue * 125)}px">
-                <div class="db-chart-count">${d.assigned}</div>
-              </div>
-              <div class="db-chart-bar completed" style="height:${Math.max(2, d.completed / maxValue * 125)}px">
-                <div class="db-chart-count">${d.completed}</div>
-              </div>
+              <div class="db-chart-bar created" style="height:${Math.max(2, d.created / maxValue * 125)}px"><div class="db-chart-count">${d.created}</div></div>
+              <div class="db-chart-bar assigned" style="height:${Math.max(2, d.assigned / maxValue * 125)}px"><div class="db-chart-count">${d.assigned}</div></div>
+              <div class="db-chart-bar completed" style="height:${Math.max(2, d.completed / maxValue * 125)}px"><div class="db-chart-count">${d.completed}</div></div>
             </div>
             <div class="db-chart-label">${dashEscape(d.label)}</div>
-          </div>
-        `).join("")}
-      </div>
-    `;
+          </div>`).join("")}
+      </div>`;
   }
 
   function dashBuildGantt(activities, days) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-
     const end = dashAddDays(today, days - 1);
     const total = days * 24 * 60 * 60 * 1000;
 
-    const list = activities
-      .filter(a => !dashIsCompleted(a))
+    const list = activities.filter(a => !dashIsCompleted(a))
       .filter(a => {
         const target = dashDate(a.target_completion);
         return target && target >= today;
       })
-      .sort((a, b) => {
-        return new Date(a.target_completion) - new Date(b.target_completion);
-      });
+      .sort((a, b) => new Date(a.target_completion) - new Date(b.target_completion));
 
-    if (!list.length) {
-      return `<p class="db-muted">No pending activities in this Gantt view.</p>`;
-    }
+    if (!list.length) return `<p class="db-muted">No pending activities in this Gantt view.</p>`;
 
     return list.map(a => {
       let start = dashDate(a.planned_start || a.created_at) || today;
       let target = dashDate(a.target_completion) || end;
-
       start.setHours(0, 0, 0, 0);
       target.setHours(0, 0, 0, 0);
-
-      const overdue = dashIsOverdue(a);
       const visibleStart = start < today ? today : start;
       const visibleEnd = target > end ? end : target;
-
       let left = ((visibleStart - today) / total) * 100;
       let width = ((visibleEnd - visibleStart) / total) * 100;
-
-      if (overdue) {
-        left = 0;
-        width = 4;
-      }
-
       left = Math.max(0, Math.min(100, left));
       width = Math.max(1, Math.min(100 - left, width));
 
@@ -307,47 +252,30 @@
         <div class="db-gantt-row">
           <div class="db-gantt-name">
             ${dashActivityButton(a)}
-            <div class="db-muted">
-              Created: ${dashFormatDate(a.created_at)}
-              | Target: ${dashFormatDate(a.target_completion)}
-            </div>
+            <div class="db-muted">Created: ${dashFormatDate(a.created_at)} | Target: ${dashFormatDate(a.target_completion)}</div>
           </div>
           <div class="db-gantt-track">
-            <div class="db-gantt-bar ${overdue ? "overdue" : ""}"
-                 style="left:${left}%;width:${width}%">
+            <div class="db-gantt-bar ${dashIsOverdue(a) ? "overdue" : ""}" style="left:${left}%;width:${width}%">
               <span class="db-runner">🏃</span>
             </div>
           </div>
-        </div>
-      `;
+        </div>`;
     }).join("");
   }
 
   function dashBuildFollowup(activities, mode) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-
-    let days = 0;
-
-    if (mode === "today") days = 0;
-    else if (mode === "d1") days = 1;
-    else if (mode === "d2") days = 2;
-    else days = Number(mode) || 7;
-
+    let days = mode === "today" ? 0 : mode === "d1" ? 1 : mode === "d2" ? 2 : Number(mode) || 7;
     const end = dashAddDays(today, days);
 
     const list = activities.filter(a => {
       if (dashIsCompleted(a)) return false;
-
       const target = dashDate(a.target_completion);
       if (!target) return false;
-
       target.setHours(0, 0, 0, 0);
-
       return target >= today && target <= end;
-    }).sort((a, b) => {
-      return new Date(a.target_completion) - new Date(b.target_completion);
-    });
+    }).sort((a, b) => new Date(a.target_completion) - new Date(b.target_completion));
 
     const rows = list.map(a => `
       <tr>
@@ -358,8 +286,7 @@
         <td>${dashEscape(dashStatus(a))}</td>
         <td>${dashProgress(a)}%</td>
         <td>${dashEscape(a.remarks || "-")}</td>
-      </tr>
-    `);
+      </tr>`);
 
     return dashTable(
       ["Activity / Description", "Type", "Start Date", "Target Date", "Current Status", "Progress", "Own Comment"],
@@ -370,12 +297,9 @@
 
   function dashBuildTodayCompleted(activities) {
     const today = dashTodayKey();
-
-    const list = activities.filter(a => {
-      if (!dashIsCompleted(a)) return false;
-
-      return dashDateKey(a.actual_completion || a.updated_at) === today;
-    });
+    const list = activities.filter(a =>
+      dashIsCompleted(a) && dashDateKey(a.actual_completion || a.updated_at) === today
+    );
 
     const rows = list.map(a => `
       <tr>
@@ -386,8 +310,7 @@
         <td>${dashFormatDate(a.actual_completion || a.updated_at)}</td>
         <td>${dashProgress(a)}%</td>
         <td>${dashEscape(dashStatus(a))}</td>
-      </tr>
-    `);
+      </tr>`);
 
     return dashTable(
       ["Activity", "Created Date", "Start Date", "Target Date", "End Date", "Progress", "Status"],
@@ -398,10 +321,9 @@
 
   function dashBuildTodayTargets(activities) {
     const today = dashTodayKey();
-
-    const list = activities.filter(a => {
-      return !dashIsCompleted(a) && dashDateKey(a.target_completion) === today;
-    });
+    const list = activities.filter(a =>
+      !dashIsCompleted(a) && dashDateKey(a.target_completion) === today
+    );
 
     const rows = list.map(a => `
       <tr>
@@ -410,8 +332,7 @@
         <td>${dashEscape(dashStatus(a))}</td>
         <td>${dashProgress(a)}%</td>
         <td>${dashEscape(a.remarks || "-")}</td>
-      </tr>
-    `);
+      </tr>`);
 
     return dashTable(
       ["Activity", "Description", "Status", "Progress", "Own Comment"],
@@ -429,49 +350,28 @@
       console.error("Dashboard container #dashboard was not found.");
       return;
     }
-
     if (!uid) {
-      container.innerHTML = `
-        <div class="db-card">
-          <h3>Dashboard</h3>
-          <p>Unable to identify the logged-in user. Please log out and log in again.</p>
-        </div>
-      `;
+      container.innerHTML = `<div class="db-card"><h3>Dashboard</h3><p>Unable to identify the logged-in user. Please log out and log in again.</p></div>`;
       return;
     }
 
     const all = activities || [];
     const completed = all.filter(dashIsCompleted);
     const pending = all.filter(a => !dashIsCompleted(a));
-
     const own = all.filter(a => a.created_by === uid);
     const assignedToMe = all.filter(a => a.assigned_to === uid);
-    const assignedByMe = all.filter(a =>
-      a.created_by === uid && a.assigned_to !== uid
-    );
-
-    const inProgress = pending.filter(a =>
-      String(a.status || "").toLowerCase().includes("progress")
-    );
-
+    const assignedByMe = all.filter(a => a.created_by === uid && a.assigned_to !== uid);
+    const inProgress = pending.filter(a => String(a.status || "").toLowerCase().includes("progress"));
     const overdue = pending.filter(dashIsOverdue);
-
-    const pendingClarification = (clarifications || []).filter(c =>
-      c.status === "Open" && c.assignee_id === uid
-    );
-
+    const pendingClarification = (clarifications || []).filter(c => c.status === "Open" && c.assignee_id === uid);
     const avgProgress = all.length
       ? Math.round(all.reduce((sum, a) => sum + dashProgress(a), 0) / all.length)
       : 0;
 
     container.innerHTML = `
       <div class="db-wrap">
-
         <div class="db-heading">
-          <div>
-            <h2>Dashboard</h2>
-            <div class="db-muted">Activity overview and follow-up planner</div>
-          </div>
+          <div><h2>Dashboard</h2><div class="db-muted">Activity overview and follow-up planner</div></div>
           <button class="db-btn" onclick="renderDashboard()">↻ Refresh Dashboard</button>
         </div>
 
@@ -486,10 +386,7 @@
           ${dashKpi("Overall Completion", avgProgress + "%")}
         </div>
 
-        <div class="db-card">
-          <h3>Today's Target Activities</h3>
-          ${dashBuildTodayTargets(all)}
-        </div>
+        <div class="db-card"><h3>Today's Target Activities</h3>${dashBuildTodayTargets(all)}</div>
 
         <div class="db-card">
           <div class="db-heading">
@@ -500,9 +397,7 @@
               <button class="db-btn" onclick="dashboardSetGantt(28)">28 Days</button>
             </div>
           </div>
-          <div id="dashboardGantt">
-            ${dashBuildGantt(pending, 14)}
-          </div>
+          <div id="dashboardGantt">${dashBuildGantt(pending, 14)}</div>
         </div>
 
         <div class="db-card">
@@ -515,25 +410,12 @@
             <button class="db-btn" onclick="dashboardSetFollowup('14')">14 Days</button>
             <button class="db-btn" onclick="dashboardSetFollowup('28')">28 Days</button>
           </div>
-          <div id="dashboardFollowup">
-            ${dashBuildFollowup(all, "today")}
-          </div>
+          <div id="dashboardFollowup">${dashBuildFollowup(all, "today")}</div>
         </div>
 
-        <div class="db-card">
-          <h3>Today's Completed Activities</h3>
-          <div id="dashboardCompleted">
-            ${dashBuildTodayCompleted(all)}
-          </div>
-        </div>
-
-        <div class="db-card">
-          <h3>Activity Trend - Last 7 Days</h3>
-          ${dashBuildChart(all)}
-        </div>
-
-      </div>
-    `;
+        <div class="db-card"><h3>Today's Completed Activities</h3><div id="dashboardCompleted">${dashBuildTodayCompleted(all)}</div></div>
+        <div class="db-card"><h3>Activity Trend - Last 7 Days</h3>${dashBuildChart(all)}</div>
+      </div>`;
 
     window._dashboardActivities = all;
     window._dashboardGanttDays = 14;
@@ -542,12 +424,10 @@
 
   window.renderDashboard = async function () {
     const container = dashEl("dashboard");
-
     if (!container) {
       console.error("Dashboard element with id='dashboard' is missing.");
       return;
     }
-
     if (typeof db === "undefined" || !db) {
       container.innerHTML = "<div class='db-card'>Database connection is not ready. Please refresh the page.</div>";
       console.error("Supabase database variable 'db' is not available.");
@@ -555,15 +435,175 @@
     }
 
     const user = dashUser();
-
     if (!user || !user.id) {
       container.innerHTML = "<div class='db-card'>Login session not found. Please log in again.</div>";
       return;
     }
 
     dashInjectStyles();
+    container.innerHTML = `<div class="db-card"><h3>Loading Dashboard...</h3><p class="db-muted">Please wait while activities are retrieved.</p></div>`;
 
-    container.innerHTML = `
-      <div class="db-card">
-        <h3>Loading Dashboard...</h3>
-       
+    try {
+      const activityResult = await db.from("activities").select("*").order("created_at", { ascending: false });
+      if (activityResult.error) throw activityResult.error;
+
+      const clarificationResult = await db.from("activity_clarifications").select("*");
+      let clarificationData = [];
+
+      if (clarificationResult.error) {
+        console.warn("Clarifications could not be loaded:", clarificationResult.error.message);
+      } else {
+        clarificationData = clarificationResult.data || [];
+      }
+
+      dashRenderPage(activityResult.data || [], clarificationData);
+    } catch (error) {
+      console.error("Dashboard loading error:", error);
+      container.innerHTML = `
+        <div class="db-card">
+          <h3>Dashboard Loading Error</h3>
+          <p>${dashEscape(error.message || "Unknown database error")}</p>
+          <button class="db-btn" onclick="renderDashboard()">Try Again</button>
+        </div>`;
+    }
+  };
+
+  window.dashboardSetGantt = function (days) {
+    const target = dashEl("dashboardGantt");
+    if (!target) return;
+    window._dashboardGanttDays = Number(days) || 14;
+    target.innerHTML = dashBuildGantt(
+      (window._dashboardActivities || []).filter(a => !dashIsCompleted(a)),
+      window._dashboardGanttDays
+    );
+    const buttons = target.parentElement.querySelectorAll(".db-btn");
+    buttons.forEach(button => button.classList.toggle("active", button.textContent.trim() === `${days} Days`));
+  };
+
+  window.dashboardSetFollowup = function (mode) {
+    const target = dashEl("dashboardFollowup");
+    if (!target) return;
+    window._dashboardFollowupMode = mode;
+    target.innerHTML = dashBuildFollowup(window._dashboardActivities || [], mode);
+    const buttons = target.parentElement.querySelectorAll(".db-btn");
+    buttons.forEach(button => {
+      const label = button.textContent.trim();
+      const selected =
+        (mode === "today" && label === "Today") ||
+        (mode === "d1" && label === "D+1") ||
+        (mode === "d2" && label === "D+2") ||
+        (mode === "7" && label === "7 Days") ||
+        (mode === "14" && label === "14 Days") ||
+        (mode === "28" && label === "28 Days");
+      button.classList.toggle("active", selected);
+    });
+  };
+
+  window.dashboardOpenActivity = function (activityId) {
+    const activity = (window._dashboardActivities || []).find(a => String(a.id) === String(activityId));
+    if (!activity) {
+      alert("Activity not found. Please refresh the dashboard.");
+      return;
+    }
+
+    const existing = dashEl("dashboardActivityModal");
+    if (existing) existing.remove();
+
+    const modal = document.createElement("div");
+    modal.id = "dashboardActivityModal";
+    modal.className = "db-modal-backdrop";
+    modal.innerHTML = `
+      <div class="db-modal">
+        <h3>Update Activity</h3>
+        <div class="db-muted">${dashEscape(activity.activity_id || "")}</div>
+        <div class="db-field"><label>Activity</label><input value="${dashEscape(dashActivityName(activity))}" disabled></div>
+        <div class="db-field">
+          <label>Status</label>
+          <select id="dbEditStatus">
+            ${["Not Started","In Progress","Completed","Completed – Awaiting Review","Closed/Approved","On Hold","Pending Clarification"].map(status =>
+              `<option value="${dashEscape(status)}" ${activity.status === status ? "selected" : ""}>${dashEscape(status)}</option>`
+            ).join("")}
+          </select>
+        </div>
+        <div class="db-field"><label>Progress (%)</label><input id="dbEditProgress" type="number" min="0" max="100" value="${dashProgress(activity)}"></div>
+        <div class="db-field"><label>Action Taken</label><textarea id="dbEditAction" rows="3">${dashEscape(activity.action_taken || "")}</textarea></div>
+        <div class="db-field"><label>Own Comment / Remarks</label><textarea id="dbEditRemarks" rows="3">${dashEscape(activity.remarks || "")}</textarea></div>
+        <div class="db-modal-actions">
+          <button class="db-btn" onclick="dashboardCloseActivity()">Cancel</button>
+          <button class="db-btn active" id="dbSaveActivity" onclick="dashboardSaveActivity('${dashEscape(activity.id)}')">Save Update</button>
+        </div>
+      </div>`;
+
+    modal.addEventListener("click", event => {
+      if (event.target === modal) window.dashboardCloseActivity();
+    });
+    document.body.appendChild(modal);
+  };
+
+  window.dashboardCloseActivity = function () {
+    const modal = dashEl("dashboardActivityModal");
+    if (modal) modal.remove();
+  };
+
+  window.dashboardSaveActivity = async function (activityId) {
+    const statusEl = dashEl("dbEditStatus");
+    const progressEl = dashEl("dbEditProgress");
+    const actionEl = dashEl("dbEditAction");
+    const remarksEl = dashEl("dbEditRemarks");
+    const saveButton = dashEl("dbSaveActivity");
+
+    if (!statusEl || !progressEl || !actionEl || !remarksEl) {
+      alert("Update form is incomplete. Please close and reopen it.");
+      return;
+    }
+
+    const status = statusEl.value;
+    let progress = Number(progressEl.value);
+    if (!Number.isFinite(progress) || progress < 0 || progress > 100) {
+      alert("Progress must be between 0 and 100.");
+      return;
+    }
+
+    const isComplete = status.toLowerCase().includes("completed") || status.toLowerCase().includes("closed");
+    if (isComplete) progress = 100;
+
+    const oldActivity = (window._dashboardActivities || []).find(a => String(a.id) === String(activityId));
+    const updateData = {
+      status,
+      progress,
+      action_taken: actionEl.value.trim(),
+      remarks: remarksEl.value.trim(),
+      updated_at: new Date().toISOString()
+    };
+
+    if (status.toLowerCase().includes("progress") && oldActivity && !oldActivity.actual_start) {
+      updateData.actual_start = new Date().toISOString();
+    }
+    if (isComplete) {
+      updateData.actual_completion = oldActivity && oldActivity.actual_completion
+        ? oldActivity.actual_completion
+        : new Date().toISOString();
+    } else {
+      updateData.actual_completion = null;
+    }
+
+    try {
+      if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.textContent = "Saving...";
+      }
+      const result = await db.from("activities").update(updateData).eq("id", activityId);
+      if (result.error) throw result.error;
+      window.dashboardCloseActivity();
+      await window.renderDashboard();
+      alert("Activity updated successfully.");
+    } catch (error) {
+      console.error("Activity update error:", error);
+      alert("Activity update failed: " + (error.message || "Unknown error"));
+      if (saveButton) {
+        saveButton.disabled = false;
+        saveButton.textContent = "Save Update";
+      }
+    }
+  };
+})();
