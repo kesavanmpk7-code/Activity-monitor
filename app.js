@@ -1,19 +1,24 @@
+/* =========================================================
+   STANDARD PLANNER - PAGE ROUTER & BOOTSTRAP
+   app.js (Section 1 of 3)
+   ========================================================= */
+
 async function loadPage(page) {
   window.currentPage = page;
 
   document.querySelectorAll(".page").forEach((p) => p.classList.add("hidden"));
-  let target = el(page);
 
-  if (!target && page === "dashboard") {
-    const host =
+  let target = el(page);
+  if (!target) {
+    const mainContent =
       document.querySelector("main.content") ||
       document.querySelector(".layout") ||
       el("appView");
-    if (host) {
+    if (mainContent) {
       target = document.createElement("section");
-      target.id = "dashboard";
+      target.id = page;
       target.className = "page";
-      host.appendChild(target);
+      mainContent.appendChild(target);
     }
   }
 
@@ -27,11 +32,18 @@ async function loadPage(page) {
       (btn.getAttribute("onclick") || "").includes(`'${page}'`);
     btn.classList.toggle("active", isMatch);
   });
+    /* app.js (Section 2 of 3) */
 
   const routes = {
     adminConsole: typeof renderAdminConsole === "function" ? renderAdminConsole : null,
     dashboard: typeof renderDashboard === "function" ? renderDashboard : null,
-    gantt: typeof renderGanttPage === "function" ? renderGanttPage : (typeof renderDashboard === "function" ? renderDashboard : null),
+    calendar: typeof renderCalendar === "function" ? renderCalendar : null,
+    gantt:
+      typeof renderGanttPage === "function"
+        ? renderGanttPage
+        : typeof renderDashboard === "function"
+        ? renderDashboard
+        : null,
     own: typeof renderOwn === "function" ? renderOwn : null,
     assign: typeof renderAssign === "function" ? renderAssign : null,
     assigned: typeof renderAssigned === "function" ? renderAssigned : null,
@@ -52,9 +64,10 @@ async function loadPage(page) {
       }
     }
   } else if (target) {
-    target.innerHTML = `<div class="card">⚠️ Module for "${esc(page)}" is not loaded. Verify that ${esc(page)}.js is included in index.html with exact lowercase filename.</div>`;
+    target.innerHTML = `<div class="card">⚠️ Module for "<strong>${esc(page)}</strong>" is not loaded. Check script tags in <code>index.html</code>.</div>`;
   }
 }
+/* app.js (Section 3 of 3) */
 
 document.addEventListener("DOMContentLoaded", () => {
   const userForm = el("userLoginForm");
