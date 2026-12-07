@@ -3,7 +3,7 @@
    Updated dashboard.js:
    - Continuous 7/14/28 day Gantt blocks
    - Target symbol (🎯) at target date
-   - Animated running symbol (🏃) in action motion towards target date
+   - Animated running symbol (🏃🏻‍♂️‍➡️) in action motion towards target date
    - Formatted Excel export (.xls) for Gantt & all Dashboard tables
    ========================================================= */
 
@@ -446,17 +446,17 @@
             if (overdue && dIdx === 0) {
               cellBg = "#ef4444";
               cellColor = "#ffffff";
-              cellText = `🏃 Overdue 🎯`;
+              cellText = `🏃🏻‍♂️‍➡️ Overdue 🎯`;
             } else if (!overdue && visibleEnd >= today && visibleStart <= dates[days - 1] && dIdx >= startIndex && dIdx <= endIndex) {
               const isCompletedBlock = dIdx <= runnerIndex && progress > 0;
               cellBg = isCompletedBlock ? "#16a34a" : "#3b82f6";
               cellColor = "#ffffff";
               if (dIdx === targetIndex && dIdx === runnerIndex) {
-                cellText = `🏃🎯`;
+                cellText = `🏃🏻‍♂️‍➡️🎯`;
               } else if (dIdx === targetIndex) {
                 cellText = `🎯`;
               } else if (dIdx === runnerIndex) {
-                cellText = `🏃`;
+                cellText = `🏃🏻‍♂️‍➡️`;
               } else {
                 cellText = `■`;
               }
@@ -484,7 +484,7 @@
         `Pending Activities - Gantt Chart (${days} Days)`,
         headers,
         rows,
-        `Horizon: Next ${days} Days | 🏃 = Action Progress | 🎯 = Target Date`
+        `Horizon: Next ${days} Days | 🏃🏻‍♂️‍➡️ = Action Progress | 🎯 = Target Date`
       );
       return;
     }
@@ -779,7 +779,7 @@
         <span><i class="db-gantt-dot"></i> Continuous Planned Block (${days} Days)</span>
         <span><i class="db-gantt-dot done"></i> Completed Progress</span>
         <span><i class="db-gantt-dot late"></i> Overdue</span>
-        <span>🏃 Action Motion towards Target</span>
+        <span>🏃🏻‍♂️‍➡️ Action Motion towards Target</span>
         <span>🎯 Target Date</span>
       </div>
       <div class="db-gantt-shell"><div class="db-gantt-grid">${head}${rows}</div></div>`;
