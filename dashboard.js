@@ -489,7 +489,7 @@
       if (result.error) throw result.error;
       window.dashboardCloseActivity();
       await window.renderDashboard();
-      alert("Activity updated successfully.");
+      alert("Activity updated successfully ");
     } catch (error) {
       console.error("Activity update error:", error);
       alert("Activity update failed: " + (error.message || "Unknown error"));
