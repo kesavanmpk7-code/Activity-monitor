@@ -1,3 +1,8 @@
+/* =========================================================
+   STANDARD PLANNER - AUTHENTICATION & WORKSPACE ROUTING
+   auth.js (Part 1 of 2)
+   ========================================================= */
+
 window.isAdminSession = false;
 window.adminProfile = null;
 
@@ -29,12 +34,15 @@ function setLoginMode(mode) {
 async function initAuth() {
   try {
     if (!window.db) {
-      if (el("loginMsg")) el("loginMsg").textContent = "Database client not initialized. Check index.html script order.";
+      if (el("loginMsg")) {
+        el("loginMsg").textContent = "Database client not initialized. Check index.html script order.";
+      }
       return;
     }
 
     const { data: sessionData, error: sessionError } = await db.auth.getSession();
     if (sessionError) throw sessionError;
+
     const authUser = sessionData?.session?.user;
     if (authUser) {
       const { data: profile, error } = await db
@@ -43,8 +51,12 @@ async function initAuth() {
         .eq("id", authUser.id)
         .maybeSingle();
 
-      if (!error && profile && profile.active !== false &&
-          profile.organizations?.active !== false) {
+      if (
+        !error &&
+        profile &&
+        profile.active !== false &&
+        profile.organizations?.active !== false
+      ) {
         const role = String(profile.role || "").toLowerCase();
         if (["master", "organization_admin"].includes(role)) {
           if (await enterAdminConsole(authUser, true)) return;
@@ -97,7 +109,9 @@ async function handleUserLogin(e) {
     });
 
     if (resolveError || !resolvedEmail || typeof resolvedEmail !== "string") {
-      if (msg) msg.textContent = "Company Login Name or User ID is invalid, or the account is not registered. Contact your Organization Administrator.";
+      if (msg) {
+        msg.textContent = "Company Login Name or User ID is invalid, or the account is not registered. Contact your Organization Administrator.";
+      }
       return;
     }
 
@@ -137,7 +151,9 @@ async function handleUserLogin(e) {
 
     if (!valid) {
       await db.auth.signOut();
-      if (msg) msg.textContent = "Company, User ID or account status does not match. Contact your Organization Administrator.";
+      if (msg) {
+        msg.textContent = "Company, User ID or account status does not match. Contact your Organization Administrator.";
+      }
       return;
     }
 
@@ -150,6 +166,7 @@ async function handleUserLogin(e) {
     if (msg) msg.textContent = "Login error: " + (err.message || String(err));
   }
 }
+/* auth.js (Part 2 of 2) */
 
 async function handleAdminLogin(e) {
   if (e) e.preventDefault();
@@ -213,7 +230,9 @@ async function enterAdminConsole(authUser, isRestore = false) {
     .maybeSingle();
 
   if (!prof || prof.active === false) {
-    toast("Administrator profile is missing or inactive. Contact the system administrator.");
+    if (typeof toast === "function") {
+      toast("Administrator profile is missing or inactive. Contact the system administrator.");
+    }
     return false;
   }
 
@@ -293,16 +312,20 @@ async function enterUserWorkspace(profile, openedByAdmin = false) {
   const sidebar = el("sidebar");
   if (sidebar) {
     sidebar.classList.remove("hidden");
-    sidebar.innerHTML = `
-      <button class="nav active" data-page="dashboard" onclick="loadPage('dashboard')">&#128202; Dashboard</button>
-      <button class="nav" data-page="own" onclick="loadPage('own')">&#128221; My Own Activities</button>
-      <button class="nav" data-page="assign" onclick="loadPage('assign')">&#128228; Assign Work</button>
-      <button class="nav" data-page="assigned" onclick="loadPage('assigned')">&#128229; Assigned to Me</button>
-      <button class="nav" data-page="byme" onclick="loadPage('byme')">&#128203; Assigned by Me</button>
-      <button class="nav" data-page="clarifications" onclick="loadPage('clarifications')">&#128172; Clarifications</button>
-      <button class="nav" data-page="reports" onclick="loadPage('reports')">&#128200; Summary Reports</button>
-      <button class="nav" data-page="history" onclick="loadPage('history')">&#128220; Audit History</button>
-    `;
+    const navItems = [
+      ["dashboard", "&#128202; Dashboard"],
+      ["calendar", "&#128197; Calendar"],
+      ["own", "&#128221; My Own Activities"],
+      ["assign", "&#128228; Assign Work"],
+      ["assigned", "&#128229; Assigned to Me"],
+      ["byme", "&#128203; Assigned by Me"],
+      ["clarifications", "&#128172; Clarifications"],
+      ["reports", "&#128200; Summary Reports"],
+      ["history", "&#128220; Audit History"]
+    ];
+    sidebar.innerHTML = navItems
+      .map(([pg, label], i) => `<button class="nav${i === 0 ? " active" : ""}" data-page="${pg}" onclick="loadPage('${pg}')">${label}</button>`)
+      .join("");
   }
 
   await loadPage("dashboard");
