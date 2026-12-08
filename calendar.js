@@ -75,8 +75,7 @@
     "01-26": "Republic Day",
     "05-01": "May Day / Labour Day",
     "08-15": "Independence Day",
-    "10-02": "Gandhi Jayanti",
-    "12-25": "Christmas Day"
+    "10-02": "Gandhi Jayanti"
   };
 
   function calHolidayStorageKey() {
