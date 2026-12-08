@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Standard Planner — Activity &amp; Project Tracker</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- LOGIN VIEW -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <h1>&#128203; Standard Planner</h1>
+      <p id="loginSubtitle" class="muted">Sign in with your Company Login Name, User ID and password</p>
+
+      <div class="mode-switch">
+        <button type="button" id="switchUserBtn" class="active" onclick="setLoginMode('user')">User Sign In</button>
+        <button type="button" id="switchAdminBtn" onclick="setLoginMode('admin')">Admin Console</button>
+      </div>
+
+      <!-- USER LOGIN FORM -->
+      <form id="userLoginForm">
+        <div class="field">
+          <label for="uCompanyLoginName">Company Login Name</label>
+          <input type="text" id="uCompanyLoginName" placeholder="e.g., acme" autocomplete="organization" required />
+        </div>
+        <div class="field">
+          <label for="uLoginId">User ID</label>
+          <input type="text" id="uLoginId" placeholder="e.g., emp01" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="uLoginPassword">Password</label>
+          <input type="password" id="uLoginPassword" placeholder="Enter password" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn primary full">Sign In</button>
+      </form>
+
+      <!-- ADMIN LOGIN FORM -->
+      <form id="adminLoginForm" class="hidden">
+        <div class="field">
+          <label for="aLoginId">Administrator Email / ID</label>
+          <input type="text" id="aLoginId" placeholder="admin@company.com" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="aLoginPassword">Password</label>
+          <input type="password" id="aLoginPassword" placeholder="Enter password" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn primary full">Sign In as Admin</button>
+      </form>
+
+      <div id="loginMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION VIEW -->
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div class="brand">&#128203; Standard Planner</div>
+      <div class="topbar-right">
+        <span id="userBadge" class="badge"></span>
+        <button type="button" id="backToAdminBtn" class="btn secondary hidden" onclick="returnToAdminView()">Back to Admin Console</button>
+        <button type="button" class="btn danger" onclick="logout()">Logout</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside id="sidebar" class="sidebar"></aside>
+      <main class="content"></main>
+    </div>
+  </div>
+
+  <!-- CORE & MODULE SCRIPTS (Relative Paths) -->
+  <script src="./config.js"></script>
+  <script src="./common.js"></script>
+  <script src="./security.js"></script>
+  <script src="./auth.js"></script>
+  <script src="./admin.js"></script>
+  <script src="./users.js"></script>
+  <script src="./dashboard.js"></script>
+  <script src="./gantt.js"></script>
+  <script src="./calendar.js"></script>
+  <script src="./notes-reminders.js"></script>
+  <script src="./activities.js"></script>
+  <script src="./assign.js"></script>
+  <script src="./update.js"></script>
+  <script src="./clarifications.js"></script>
+  <script src="./reports.js"></script>
+  <script src="./history.js"></script>
+  <script src="./settings.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
