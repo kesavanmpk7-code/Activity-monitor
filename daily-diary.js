@@ -1,8 +1,7 @@
-
 /* STANDARD PLANNER - DAILY DIARY MODULE
-   Fields: Date, Description, Status
-   Status: Complete, Open, In Progress
-   Existing database fields are retained for compatibility.
+   Fields: Date, Description, Action Taken, Remarks, Status
+   Status: Open, In Progress, Completed
+   Completed is stored as "Complete" in the database for compatibility.
 */
 (function () {
   "use strict";
@@ -19,6 +18,10 @@
 
   const STATUSES = ["Open", "In Progress", "Complete"];
 
+  let rows = [];
+  let visibleRows = [];
+  let editingId = null;
+
   function localDateKey(date = new Date()) {
     return [
       date.getFullYear(),
@@ -29,6 +32,7 @@
 
   function displayDate(value) {
     if (!value) return "—";
+
     const parts = String(value).slice(0, 10).split("-");
     if (parts.length !== 3) return esc(value);
 
@@ -51,13 +55,23 @@
     }).format(date).replace(/ /g, "-"));
   }
 
-  let rows = [];
-  let editingId = null;
-
   function getStatusClass(status) {
-    if (status === "Complete") return "badge-green";
-    if (status === "In Progress") return "badge-blue";
+    if (status === "Complete" || status === "Completed") {
+      return "badge-green";
+    }
+
+    if (status === "In Progress") {
+      return "badge-blue";
+    }
+
     return "badge-yellow";
+  }
+
+  // Display Completed while retaining the database value Complete.
+  function displayStatus(status) {
+    return status === "Complete" || status === "Completed"
+      ? "Completed"
+      : (status || "Open");
   }
 
   function getDescription(row) {
@@ -65,9 +79,11 @@
   }
 
   function statusOptions(selected) {
-    return STATUSES.map(status =>
-      `<option value="${status}" ${selected === status ? "selected" : ""}>${status}</option>`
-    ).join("");
+    return STATUSES.map(status => `
+      <option value="${status}" ${selected === status ? "selected" : ""}>
+        ${status === "Complete" ? "Completed" : status}
+      </option>
+    `).join("");
   }
 
   window.renderDailyDiary = async function () {
@@ -75,16 +91,17 @@
     if (!host) return;
 
     host.classList.remove("hidden");
-    host.innerHTML =
-      '<div class="card">Loading Daily Diary...</div>';
+    host.innerHTML = '<div class="card">Loading Daily Diary...</div>';
 
     const profile = window.currentProfile;
     const user = window.currentUser;
     const database = window.db;
 
     if (!database || !profile?.organization_id || !user?.id) {
-      host.innerHTML =
-        '<div class="card">Session not ready. Please sign in again.</div>';
+      host.innerHTML = `
+        <div class="card">
+          Session not ready. Please sign in again.
+        </div>`;
       return;
     }
 
@@ -106,20 +123,25 @@
     }
 
     rows = data || [];
+    visibleRows = rows.slice();
 
     host.innerHTML = `
       <h2>Daily Diary</h2>
 
       <div class="card">
         <p class="muted">
-          Record your daily activities and track their status.
+          Record your daily activities, actions taken, remarks and status.
         </p>
 
         <div class="formgrid">
+
           <div class="field">
             <label for="diaryDate">Date</label>
-            <input type="date" id="diaryDate"
-              value="${localDateKey()}" required>
+            <input
+              type="date"
+              id="diaryDate"
+              value="${localDateKey()}"
+              required>
           </div>
 
           <div class="field">
@@ -131,48 +153,99 @@
 
           <div class="field full">
             <label for="diaryDescription">Description</label>
-            <textarea id="diaryDescription"
-              rows="4" maxlength="5000"
+            <textarea
+              id="diaryDescription"
+              rows="3"
+              maxlength="5000"
               placeholder="Enter your daily activity details..."
               required></textarea>
           </div>
+
+          <div class="field full">
+            <label for="diaryActionTaken">Action Taken</label>
+            <textarea
+              id="diaryActionTaken"
+              rows="3"
+              maxlength="5000"
+              placeholder="Enter the action taken..."></textarea>
+          </div>
+
+          <div class="field full">
+            <label for="diaryRemarks">Remarks</label>
+            <textarea
+              id="diaryRemarks"
+              rows="2"
+              maxlength="5000"
+              placeholder="Enter remarks or additional notes..."></textarea>
+          </div>
+
         </div>
 
         <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
-          <button type="button" class="primary"
+          <button
+            type="button"
+            class="primary"
             onclick="saveDiaryEntry()">
             Save Diary
           </button>
 
-          <button type="button" onclick="resetDiaryForm()">
+          <button
+            type="button"
+            onclick="resetDiaryForm()">
             Clear
           </button>
         </div>
       </div>
 
       <div class="card">
+
         <div class="row"
           style="justify-content:space-between;flex-wrap:wrap;gap:10px">
-          <h3>Diary History (<span id="diaryCount">${rows.length}</span>)</h3>
-          <input id="diarySearch"
-            placeholder="Search description..."
-            oninput="filterDiaryEntries()"
-            style="max-width:260px">
+
+          <h3>
+            Diary History (<span id="diaryCount">${rows.length}</span>)
+          </h3>
+
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+
+            <input
+              id="diarySearch"
+              placeholder="Search diary..."
+              oninput="filterDiaryEntries()"
+              style="max-width:260px">
+
+            <button
+              type="button"
+              onclick="downloadDiaryExcel()">
+              Download Excel
+            </button>
+
+          </div>
         </div>
 
         <div class="formgrid" style="margin:12px 0">
           <div class="field">
             <label for="diaryStatusFilter">Filter by Status</label>
-            <select id="diaryStatusFilter"
+
+            <select
+              id="diaryStatusFilter"
               onchange="filterDiaryEntries()">
+
               <option value="">All Statuses</option>
               ${statusOptions("")}
+
             </select>
           </div>
         </div>
 
+        <p class="muted" style="font-size:12px">
+          Excel download exports the entries currently shown after filtering.
+        </p>
+
         <div class="tablewrap" id="diaryTable"></div>
-      </div>`;
+
+      </div>
+    `;
 
     renderDiaryTable(rows);
   };
@@ -181,57 +254,97 @@
     const box = $("diaryTable");
     if (!box) return;
 
+    visibleRows = list.slice();
+
     const count = $("diaryCount");
     if (count) count.textContent = list.length;
 
     box.innerHTML = `
       <table>
+
         <thead>
           <tr>
             <th>Date</th>
             <th>Description</th>
+            <th>Action Taken</th>
+            <th>Remarks</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
         </thead>
+
         <tbody>
+
           ${list.map(row => `
             <tr>
-              <td>${displayDate(row.diary_date)}</td>
-              <td style="white-space:pre-wrap;min-width:200px">
+
+              <td>
+                ${displayDate(row.diary_date)}
+              </td>
+
+              <td style="white-space:pre-wrap;min-width:180px">
                 ${esc(getDescription(row))}
               </td>
+
+              <td style="white-space:pre-wrap;min-width:160px">
+                ${esc(row.action_taken || "")}
+              </td>
+
+              <td style="white-space:pre-wrap;min-width:150px">
+                ${esc(row.remarks || "")}
+              </td>
+
               <td>
                 <span class="badge ${getStatusClass(row.status || "Open")}">
-                  ${esc(row.status || "Open")}
+                  ${esc(displayStatus(row.status))}
                 </span>
               </td>
+
               <td>
                 <div class="row" style="gap:5px;flex-wrap:wrap">
-                  <button type="button"
+
+                  <button
+                    type="button"
                     onclick="editDiaryEntry('${esc(row.id)}')">
                     Edit
                   </button>
-                  <button type="button" class="danger"
+
+                  <button
+                    type="button"
+                    class="danger"
                     onclick="deleteDiaryEntry('${esc(row.id)}')">
                     Delete
                   </button>
+
                 </div>
               </td>
+
             </tr>
           `).join("") ||
-          '<tr><td colspan="4">No diary entries found.</td></tr>'}
+          '<tr><td colspan="6">No diary entries found.</td></tr>'}
+
         </tbody>
-      </table>`;
+      </table>
+    `;
   }
 
   window.filterDiaryEntries = function () {
-    const query = ($("diarySearch")?.value || "").toLowerCase();
+    const query = ($("diarySearch")?.value || "")
+      .toLowerCase()
+      .trim();
+
     const status = $("diaryStatusFilter")?.value || "";
 
     const filtered = rows.filter(row => {
-      const matchesText = getDescription(row)
-        .toLowerCase().includes(query);
+
+      const searchable = [
+        getDescription(row),
+        row.action_taken,
+        row.remarks,
+        displayStatus(row.status)
+      ].join(" ").toLowerCase();
+
+      const matchesText = searchable.includes(query);
 
       const matchesStatus = !status ||
         (row.status || "Open") === status;
@@ -242,12 +355,76 @@
     renderDiaryTable(filtered);
   };
 
+  // Excel-compatible CSV download.
+  window.downloadDiaryExcel = function () {
+    if (!visibleRows.length) {
+      alert("There are no diary entries to download.");
+      return;
+    }
+
+    const headers = [
+      "Date",
+      "Description",
+      "Action Taken",
+      "Remarks",
+      "Status"
+    ];
+
+    const csvCell = value =>
+      `"${String(value ?? "").replace(/"/g, '""')}"`;
+
+    const lines = [
+      headers,
+      ...visibleRows.map(row => [
+        row.diary_date || "",
+        getDescription(row),
+        row.action_taken || "",
+        row.remarks || "",
+        displayStatus(row.status)
+      ])
+    ].map(line => line.map(csvCell).join(","));
+
+    // UTF-8 BOM supports Tamil and other Unicode text in Excel.
+    const blob = new Blob(
+      ["\uFEFF" + lines.join("\r\n")],
+      { type: "text/csv;charset=utf-8;" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `Daily-Diary-${localDateKey()}.csv`;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+  };
+
   window.resetDiaryForm = function () {
     editingId = null;
 
-    if ($("diaryDate")) $("diaryDate").value = localDateKey();
-    if ($("diaryDescription")) $("diaryDescription").value = "";
-    if ($("diaryStatus")) $("diaryStatus").value = "Open";
+    if ($("diaryDate")) {
+      $("diaryDate").value = localDateKey();
+    }
+
+    if ($("diaryDescription")) {
+      $("diaryDescription").value = "";
+    }
+
+    if ($("diaryActionTaken")) {
+      $("diaryActionTaken").value = "";
+    }
+
+    if ($("diaryRemarks")) {
+      $("diaryRemarks").value = "";
+    }
+
+    if ($("diaryStatus")) {
+      $("diaryStatus").value = "Open";
+    }
 
     const button = document.querySelector(
       "#dailyDiary button.primary"
@@ -268,6 +445,8 @@
 
     const date = $("diaryDate")?.value;
     const description = $("diaryDescription")?.value.trim();
+    const actionTaken = $("diaryActionTaken")?.value.trim() || "";
+    const remarks = $("diaryRemarks")?.value.trim() || "";
     const status = $("diaryStatus")?.value;
 
     if (!date || !description || !STATUSES.includes(status)) {
@@ -283,6 +462,8 @@
       title: description.slice(0, 160),
       content: description,
       tomorrow_plan: null,
+      action_taken: actionTaken,
+      remarks: remarks,
       status: status
     };
 
@@ -296,20 +477,27 @@
       let query;
 
       if (editingId) {
-        query = database.from("daily_diary")
+        query = database
+          .from("daily_diary")
           .update(payload)
           .eq("id", editingId)
           .eq("organization_id", profile.organization_id)
           .eq("user_id", user.id);
       } else {
-        query = database.from("daily_diary").insert(payload);
+        query = database
+          .from("daily_diary")
+          .insert(payload);
       }
 
       const { error } = await query;
+
       if (error) throw error;
 
-      alert(editingId ? "Diary updated successfully." :
-        "Diary saved successfully.");
+      alert(
+        editingId
+          ? "Diary updated successfully."
+          : "Diary saved successfully."
+      );
 
       window.resetDiaryForm();
       await window.renderDailyDiary();
@@ -317,21 +505,29 @@
     } catch (error) {
       console.error("Daily Diary save error:", error);
       alert("Unable to save Diary: " + error.message);
+
     } finally {
       if (button) button.disabled = false;
     }
   };
 
   window.editDiaryEntry = function (id) {
-    const row = rows.find(item => item.id === id);
+    const row = rows.find(
+      item => String(item.id) === String(id)
+    );
+
     if (!row) return;
 
     editingId = id;
 
     $("diaryDate").value = String(row.diary_date).slice(0, 10);
     $("diaryDescription").value = getDescription(row);
-    $("diaryStatus").value = STATUSES.includes(row.status)
-      ? row.status : "Open";
+    $("diaryActionTaken").value = row.action_taken || "";
+    $("diaryRemarks").value = row.remarks || "";
+
+    $("diaryStatus").value =
+      row.status === "Completed" ? "Complete" :
+      STATUSES.includes(row.status) ? row.status : "Open";
 
     const button = document.querySelector(
       "#dailyDiary button.primary"
@@ -339,7 +535,10 @@
 
     if (button) button.textContent = "Update Diary";
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
   };
 
   window.deleteDiaryEntry = async function (id) {
