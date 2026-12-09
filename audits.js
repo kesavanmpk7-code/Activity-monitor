@@ -6,7 +6,7 @@
   "use strict";
 
   const TYPES = ["Internal", "External", "Customer", "Certification"];
-  const CERTS = ["ISO 9001 (ISO 9K)", "EOHS (ISO 14K &45K)", "IATF"];
+  const CERTS = ["ISO 9001 (ISO 9K)", "EOHS (ISO 14K & 45K)", "IATF"];
   const STATUS = ["Planned", "In Progress", "Completed"];
   const OBS_STATUS = ["Open", "Completed"];
   const $ = (id) => document.getElementById(id);
