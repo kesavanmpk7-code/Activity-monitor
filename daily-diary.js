@@ -1,8 +1,9 @@
 /* STANDARD PLANNER - DAILY DIARY MODULE
    Fields: Date, Description, Action Taken, Remarks, Status
-   Status: Open, In Progress, Completed
-   Completed is stored as "Complete" in the database for compatibility.
+   Status: Open, In Progress, Complete, Moved to Activity List
+   Existing database fields are retained for compatibility.
 */
+
 (function () {
   "use strict";
 
@@ -16,7 +17,12 @@
     "'": "&#39;"
   }[ch]));
 
-  const STATUSES = ["Open", "In Progress", "Complete"];
+  const STATUSES = [
+    "Open",
+    "In Progress",
+    "Complete",
+    "Moved to Activity List"
+  ];
 
   let rows = [];
   let visibleRows = [];
@@ -48,13 +54,16 @@
       return esc(window.dashboardFormatDate(date));
     }
 
-    return esc(new Intl.DateTimeFormat("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "2-digit"
-    }).format(date).replace(/ /g, "-"));
+    return esc(
+      new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "2-digit"
+      }).format(date).replace(/ /g, "-")
+    );
   }
 
+  // Status colour coding
   function getStatusClass(status) {
     if (status === "Complete" || status === "Completed") {
       return "badge-green";
@@ -64,10 +73,14 @@
       return "badge-blue";
     }
 
+    if (status === "Moved to Activity List") {
+      return "badge-purple";
+    }
+
     return "badge-yellow";
   }
 
-  // Display Completed while retaining the database value Complete.
+  // Display Complete as Completed without changing database value
   function displayStatus(status) {
     return status === "Complete" || status === "Completed"
       ? "Completed"
@@ -78,14 +91,16 @@
     return row.content || row.title || "";
   }
 
+  // Status dropdown options
   function statusOptions(selected) {
-    return STATUSES.map(status => `
-      <option value="${status}" ${selected === status ? "selected" : ""}>
+    return STATUSES.map(status =>
+      `<option value="${status}" ${selected === status ? "selected" : ""}>
         ${status === "Complete" ? "Completed" : status}
-      </option>
-    `).join("");
+      </option>`
+    ).join("");
   }
 
+  // Render Daily Diary
   window.renderDailyDiary = async function () {
     const host = $("dailyDiary");
     if (!host) return;
@@ -98,10 +113,8 @@
     const database = window.db;
 
     if (!database || !profile?.organization_id || !user?.id) {
-      host.innerHTML = `
-        <div class="card">
-          Session not ready. Please sign in again.
-        </div>`;
+      host.innerHTML =
+        '<div class="card">Session not ready. Please sign in again.</div>';
       return;
     }
 
@@ -134,14 +147,14 @@
         </p>
 
         <div class="formgrid">
-
           <div class="field">
             <label for="diaryDate">Date</label>
             <input
               type="date"
               id="diaryDate"
               value="${localDateKey()}"
-              required>
+              required
+            >
           </div>
 
           <div class="field">
@@ -158,7 +171,8 @@
               rows="3"
               maxlength="5000"
               placeholder="Enter your daily activity details..."
-              required></textarea>
+              required
+            ></textarea>
           </div>
 
           <div class="field full">
@@ -167,7 +181,8 @@
               id="diaryActionTaken"
               rows="3"
               maxlength="5000"
-              placeholder="Enter the action taken..."></textarea>
+              placeholder="Enter the action taken..."
+            ></textarea>
           </div>
 
           <div class="field full">
@@ -176,50 +191,46 @@
               id="diaryRemarks"
               rows="2"
               maxlength="5000"
-              placeholder="Enter remarks or additional notes..."></textarea>
+              placeholder="Enter remarks or additional notes..."
+            ></textarea>
           </div>
-
         </div>
 
         <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
           <button
             type="button"
             class="primary"
-            onclick="saveDiaryEntry()">
-            Save Diary
-          </button>
+            onclick="saveDiaryEntry()"
+          >Save Diary</button>
 
           <button
             type="button"
-            onclick="resetDiaryForm()">
-            Clear
-          </button>
+            onclick="resetDiaryForm()"
+          >Clear</button>
         </div>
       </div>
 
       <div class="card">
-
-        <div class="row"
-          style="justify-content:space-between;flex-wrap:wrap;gap:10px">
-
+        <div
+          class="row"
+          style="justify-content:space-between;flex-wrap:wrap;gap:10px"
+        >
           <h3>
             Diary History (<span id="diaryCount">${rows.length}</span>)
           </h3>
 
           <div class="row" style="gap:8px;flex-wrap:wrap">
-
             <input
               id="diarySearch"
               placeholder="Search diary..."
               oninput="filterDiaryEntries()"
-              style="max-width:260px">
+              style="max-width:260px"
+            >
 
             <button
               type="button"
-              onclick="downloadDiaryExcel()">
-              Download Excel
-            </button>
-
+              onclick="downloadDiaryExcel()"
+            >Download Excel</button>
           </div>
         </div>
 
@@ -229,11 +240,10 @@
 
             <select
               id="diaryStatusFilter"
-              onchange="filterDiaryEntries()">
-
+              onchange="filterDiaryEntries()"
+            >
               <option value="">All Statuses</option>
               ${statusOptions("")}
-
             </select>
           </div>
         </div>
@@ -243,13 +253,13 @@
         </p>
 
         <div class="tablewrap" id="diaryTable"></div>
-
       </div>
     `;
 
     renderDiaryTable(rows);
   };
 
+  // Display diary table
   function renderDiaryTable(list) {
     const box = $("diaryTable");
     if (!box) return;
@@ -261,7 +271,6 @@
 
     box.innerHTML = `
       <table>
-
         <thead>
           <tr>
             <th>Date</th>
@@ -274,60 +283,54 @@
         </thead>
 
         <tbody>
+          ${
+            list.map(row => `
+              <tr>
+                <td>${displayDate(row.diary_date)}</td>
 
-          ${list.map(row => `
-            <tr>
+                <td style="white-space:pre-wrap;min-width:180px">
+                  ${esc(getDescription(row))}
+                </td>
 
-              <td>
-                ${displayDate(row.diary_date)}
-              </td>
+                <td style="white-space:pre-wrap;min-width:160px">
+                  ${esc(row.action_taken || "")}
+                </td>
 
-              <td style="white-space:pre-wrap;min-width:180px">
-                ${esc(getDescription(row))}
-              </td>
+                <td style="white-space:pre-wrap;min-width:150px">
+                  ${esc(row.remarks || "")}
+                </td>
 
-              <td style="white-space:pre-wrap;min-width:160px">
-                ${esc(row.action_taken || "")}
-              </td>
+                <td>
+                  <span class="badge ${getStatusClass(row.status || "Open")}">
+                    ${esc(displayStatus(row.status))}
+                  </span>
+                </td>
 
-              <td style="white-space:pre-wrap;min-width:150px">
-                ${esc(row.remarks || "")}
-              </td>
+                <td>
+                  <div class="row" style="gap:5px;flex-wrap:wrap">
+                    <button
+                      type="button"
+                      onclick="editDiaryEntry('${esc(row.id)}')"
+                    >Edit</button>
 
-              <td>
-                <span class="badge ${getStatusClass(row.status || "Open")}">
-                  ${esc(displayStatus(row.status))}
-                </span>
-              </td>
-
-              <td>
-                <div class="row" style="gap:5px;flex-wrap:wrap">
-
-                  <button
-                    type="button"
-                    onclick="editDiaryEntry('${esc(row.id)}')">
-                    Edit
-                  </button>
-
-                  <button
-                    type="button"
-                    class="danger"
-                    onclick="deleteDiaryEntry('${esc(row.id)}')">
-                    Delete
-                  </button>
-
-                </div>
-              </td>
-
-            </tr>
-          `).join("") ||
-          '<tr><td colspan="6">No diary entries found.</td></tr>'}
-
+                    <button
+                      type="button"
+                      class="danger"
+                      onclick="deleteDiaryEntry('${esc(row.id)}')"
+                    >Delete</button>
+                  </div>
+                </td>
+              </tr>
+            `).join("")
+            ||
+            '<tr><td colspan="6">No diary entries found.</td></tr>'
+          }
         </tbody>
       </table>
     `;
   }
 
+  // Search and status filter
   window.filterDiaryEntries = function () {
     const query = ($("diarySearch")?.value || "")
       .toLowerCase()
@@ -336,26 +339,21 @@
     const status = $("diaryStatusFilter")?.value || "";
 
     const filtered = rows.filter(row => {
-
       const searchable = [
         getDescription(row),
         row.action_taken,
         row.remarks,
-        displayStatus(row.status)
+        row.status
       ].join(" ").toLowerCase();
 
-      const matchesText = searchable.includes(query);
-
-      const matchesStatus = !status ||
-        (row.status || "Open") === status;
-
-      return matchesText && matchesStatus;
+      return searchable.includes(query) &&
+        (!status || (row.status || "Open") === status);
     });
 
     renderDiaryTable(filtered);
   };
 
-  // Excel-compatible CSV download.
+  // Download CSV compatible with Microsoft Excel
   window.downloadDiaryExcel = function () {
     if (!visibleRows.length) {
       alert("There are no diary entries to download.");
@@ -384,7 +382,6 @@
       ])
     ].map(line => line.map(csvCell).join(","));
 
-    // UTF-8 BOM supports Tamil and other Unicode text in Excel.
     const blob = new Blob(
       ["\uFEFF" + lines.join("\r\n")],
       { type: "text/csv;charset=utf-8;" }
@@ -403,6 +400,7 @@
     URL.revokeObjectURL(url);
   };
 
+  // Clear form
   window.resetDiaryForm = function () {
     editingId = null;
 
@@ -430,9 +428,12 @@
       "#dailyDiary button.primary"
     );
 
-    if (button) button.textContent = "Save Diary";
+    if (button) {
+      button.textContent = "Save Diary";
+    }
   };
 
+  // Save or update diary entry
   window.saveDiaryEntry = async function () {
     const profile = window.currentProfile;
     const user = window.currentUser;
@@ -511,6 +512,7 @@
     }
   };
 
+  // Edit diary entry
   window.editDiaryEntry = function (id) {
     const row = rows.find(
       item => String(item.id) === String(id)
@@ -525,15 +527,17 @@
     $("diaryActionTaken").value = row.action_taken || "";
     $("diaryRemarks").value = row.remarks || "";
 
-    $("diaryStatus").value =
-      row.status === "Completed" ? "Complete" :
-      STATUSES.includes(row.status) ? row.status : "Open";
+    $("diaryStatus").value = STATUSES.includes(row.status)
+      ? row.status
+      : "Open";
 
     const button = document.querySelector(
       "#dailyDiary button.primary"
     );
 
-    if (button) button.textContent = "Update Diary";
+    if (button) {
+      button.textContent = "Update Diary";
+    }
 
     window.scrollTo({
       top: 0,
@@ -541,6 +545,7 @@
     });
   };
 
+  // Delete diary entry
   window.deleteDiaryEntry = async function (id) {
     const profile = window.currentProfile;
     const user = window.currentUser;
