@@ -32,10 +32,15 @@ async function loadPage(page) {
       (btn.getAttribute("onclick") || "").includes(`'${page}'`);
     btn.classList.toggle("active", isMatch);
   });
-    /* app.js (Section 2 of 3) */
+
+  /* app.js (Section 2 of 3) */
 
   const routes = {
     adminConsole: typeof renderAdminConsole === "function" ? renderAdminConsole : null,
+    dailyDiary:
+      typeof window.renderDailyDiary === "function"
+        ? window.renderDailyDiary
+        : null,
     dashboard: typeof renderDashboard === "function" ? renderDashboard : null,
     calendar: typeof renderCalendar === "function" ? renderCalendar : null,
     notesReminders: typeof renderNotesReminders === "function" ? renderNotesReminders : null,
@@ -68,6 +73,7 @@ async function loadPage(page) {
     target.innerHTML = `<div class="card">⚠️ Module for "<strong>${esc(page)}</strong>" is not loaded. Check script tags in <code>index.html</code>.</div>`;
   }
 }
+
 /* app.js (Section 3 of 3) */
 
 document.addEventListener("DOMContentLoaded", () => {
